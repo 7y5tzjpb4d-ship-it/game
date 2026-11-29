@@ -288,7 +288,7 @@ export const PROOFS2 = [
     reward: '利息の割合 ×1.5',
   },
   {
-    id: 'selfCalc', name: '自力の計算', goal: 700,
+    id: 'selfCalc', name: '自力の計算', goal: 1200,
     rule: '自動購入・自動繰り上がり・自動の公理が使えない',
     reward: '拡張で得られる整数 ×10',
   },
