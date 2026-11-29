@@ -411,3 +411,147 @@ textarea {
   white-space: pre-line;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
 }
+
+
+/* =====================================================================
+   層ごとのテーマ。body[data-layer] で切り替える（src/ui.js が設定する）
+   ===================================================================== */
+
+/* ---------- 第 1 層：黒板 ---------- */
+body[data-layer="1"] {
+  --bg: #1f3a2e;
+  --surface: transparent;
+  --surface-2: rgba(255, 255, 255, 0.06);
+  --border: rgba(236, 235, 228, 0.35);
+  --text: #ecebe4;
+  --muted: rgba(236, 235, 228, 0.62);
+  --accent: #f3d36b;          /* 黄色のチョーク */
+  --accent-ink: #1f2a20;
+  --gene: #9cd2f0;            /* 水色のチョーク */
+  --gene-ink: #12283a;
+  --warn: #f29b93;
+  --disabled: rgba(236, 235, 228, 0.12);
+  --radius: 6px;
+  --frame: #6b4428;           /* 木の枠 */
+  --frame-dark: #4a2e1a;
+  color-scheme: dark;
+  font-family: "Klee One", "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+  /* チョークの粉がうっすら残った黒板 */
+  background:
+    radial-gradient(ellipse at 20% 15%, rgba(255, 255, 255, 0.07), transparent 45%),
+    radial-gradient(ellipse at 80% 70%, rgba(255, 255, 255, 0.05), transparent 50%),
+    radial-gradient(ellipse at 50% 110%, rgba(0, 0, 0, 0.35), transparent 60%),
+    #1f3a2e;
+}
+body[data-layer="1"] .top,
+body[data-layer="1"] .tabs {
+  background: linear-gradient(180deg, var(--frame), var(--frame-dark));
+  border-color: #2e1c10;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+body[data-layer="1"] .tabs { box-shadow: 0 -2px 0 rgba(0, 0, 0, 0.35); }
+body[data-layer="1"] .top-label,
+body[data-layer="1"] .top-rate { color: #e9d9c3; }
+body[data-layer="1"] .top-energy {
+  color: var(--text);
+  font-weight: 600;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.6), 0 0 6px rgba(255, 255, 255, 0.15);
+}
+body[data-layer="1"] .tabs button { color: #d9c4a8; }
+body[data-layer="1"] .tabs button.active { color: #fff6e0; }
+/* カードはチョークで描いた枠 */
+body[data-layer="1"] .tier,
+body[data-layer="1"] .upgrade,
+body[data-layer="1"] .proof,
+body[data-layer="1"] .genes-head,
+body[data-layer="1"] .expand,
+body[data-layer="1"] .proof-banner,
+body[data-layer="1"] .milestone {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1.5px dashed var(--border);
+  border-radius: 6px 10px 7px 9px;
+}
+body[data-layer="1"] .buy {
+  border-radius: 4px 8px 5px 7px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+body[data-layer="1"] .tier-count,
+body[data-layer="1"] .top-energy,
+body[data-layer="1"] .genes-count { font-family: "Klee One", sans-serif; }
+body[data-layer="1"] h2 { color: var(--accent); font-weight: 600; }
+body[data-layer="1"] .seg { background: rgba(0, 0, 0, 0.2); border-style: dashed; }
+body[data-layer="1"] .bar { background: rgba(255, 255, 255, 0.1); }
+
+/* ---------- 第 2 層：帳簿（赤字の世界） ---------- */
+body[data-layer="2"] {
+  --bg: #f4eedd;
+  --surface: #fbf7ec;
+  --surface-2: #efe7d2;
+  --border: #b9ad8f;
+  --text: #1f2a44;            /* 紺のインク */
+  --muted: #6d6a5e;
+  --accent: #1f2a44;
+  --accent-ink: #fbf7ec;
+  --gene: #c0392b;            /* 赤インク */
+  --gene-ink: #fff6f2;
+  --warn: #c0392b;
+  --disabled: #e2d9c3;
+  --radius: 2px;
+  --rule: rgba(64, 104, 160, 0.16);
+  color-scheme: light;
+  font-family: "Zen Kaku Gothic New", "Hiragino Sans", sans-serif;
+  /* 罫線と、左の赤い余白線 */
+  background:
+    linear-gradient(90deg, transparent 22px, rgba(192, 57, 43, 0.35) 22px, rgba(192, 57, 43, 0.35) 23px, transparent 23px),
+    repeating-linear-gradient(180deg, transparent 0, transparent 27px, var(--rule) 27px, var(--rule) 28px),
+    #f4eedd;
+}
+body[data-layer="2"] .top {
+  background: #fbf7ec;
+  border-bottom: 3px double var(--text);
+}
+body[data-layer="2"] .tabs {
+  background: #fbf7ec;
+  border-top: 3px double var(--text);
+}
+body[data-layer="2"] .top-energy,
+body[data-layer="2"] .tier-count,
+body[data-layer="2"] .genes-count,
+body[data-layer="2"] .buy,
+body[data-layer="2"] .top-rate,
+body[data-layer="2"] .stats dd {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  letter-spacing: -0.02em;
+}
+body[data-layer="2"] .top-energy { color: var(--text); font-weight: 600; }
+body[data-layer="2"] .tabs button { color: var(--muted); }
+body[data-layer="2"] .tabs button.active { color: var(--gene); }
+/* カードは帳簿の欄：四角く、細い罫線 */
+body[data-layer="2"] .tier,
+body[data-layer="2"] .upgrade,
+body[data-layer="2"] .proof,
+body[data-layer="2"] .genes-head,
+body[data-layer="2"] .expand,
+body[data-layer="2"] .proof-banner {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--text);
+  border-radius: 2px;
+  box-shadow: 0 1px 0 rgba(31, 42, 68, 0.08);
+}
+body[data-layer="2"] #factory .tier { border-left-color: var(--gene); }
+body[data-layer="2"] .upgrade.owned,
+body[data-layer="2"] .proof.proven { border-left-color: var(--gene); }
+body[data-layer="2"] .buy { border-radius: 2px; }
+body[data-layer="2"] .seg { border-radius: 2px; background: var(--surface); }
+body[data-layer="2"] .seg button { border-radius: 1px; }
+body[data-layer="2"] .toggle { border-radius: 2px; background: var(--surface); }
+body[data-layer="2"] h2 {
+  color: var(--text);
+  font-weight: 700;
+  border-bottom: 1px solid var(--text);
+  padding-bottom: 2px;
+}
+body[data-layer="2"] .genes-count { color: var(--gene); }
+body[data-layer="2"] .toast { background: var(--text); color: #fbf7ec; border: none; }
+body[data-layer="2"] textarea { background: #fff; }

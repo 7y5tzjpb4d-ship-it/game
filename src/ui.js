@@ -461,8 +461,18 @@ export class UI {
 
   // ---------- 更新 ----------
 
+  // 今いる層に合わせて画面のテーマ（黒板・帳簿など）を切り替える
+  applyTheme() {
+    const layer = this.state.expansions > 0 ? '2' : '1';
+    if (document.body.dataset.layer === layer) return;
+    document.body.dataset.layer = layer;
+    const color = getComputedStyle(document.body).getPropertyValue(layer === '2' ? '--surface' : '--frame-dark').trim();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color || '#1f3a2e');
+  }
+
   render() {
     const s = this.state;
+    this.applyTheme();
     $('#count').textContent = format(s.count.floor());
     $('#rate').textContent = `+${format(countPerSec(s), 1)} /秒`;
 
