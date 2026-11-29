@@ -173,10 +173,10 @@ let nextProof2Try = 0;
 let proof2Turn = 0;
 function tryProofs2() {
   if (process.env.SIM_PROBE2 || state.expansions < nextProof2Try) return;
-  const open = PROOFS2.filter((x) => !proven2(state, x.id));
-  if (!open.length) return;
-  const p = open[proof2Turn++ % open.length];
-  nextProof2Try = state.expansions + 10;
+  // 次の証明（並び順で最初の未完成のもの）に挑戦する。目標は段階的に置いてある
+  const p = PROOFS2.find((x) => !proven2(state, x.id));
+  if (!p) return;
+  nextProof2Try = state.expansions + 5;
   startProof2(state, p.id);
   let t = 0;
   while (t < 10 * 60 && state.proof2) {

@@ -403,7 +403,7 @@ test('整数の証明：拡張したら挑戦でき、目標に届くと自動�
   assert.ok(!autoBuyAllowed(s, 0), '自力の計算では自動購入が使えない');
   s.digits = Big.from('2e308');
   assert.ok(expand(s).isZero(), '証明中は手動で拡張できない');
-  s.digits = Big.fromLog10(PROOFS2[0].goal);
+  s.digits = Big.fromLog10(PROOFS2.find((p) => p.id === 'selfCalc').goal);
   for (let k = 0; k < 5; k++) tick(s, 0.1);
   assert.ok(proven2(s, 'selfCalc'));
   assert.equal(s.proof2, null);
@@ -443,7 +443,7 @@ test('指数関数と第 3 層は整数の証明が必要', () => {
   s.integers = Big.from('1e300');
   const ex = INTEGER_UPGRADES.find((u) => u.id === 'interest4');
   assert.equal(integerUpgradeState(s, ex), 'locked');
-  s.proofs2 = { selfCalc: true, noRepeat: true };
+  s.proofs2 = { selfCalc: true, noRepeat: true, blankSlate: true };
   assert.equal(integerUpgradeState(s, ex), 'affordable');
   assert.ok(!canReachLayer3(s));
   for (const p of PROOFS2) s.proofs2[p.id] = true;
