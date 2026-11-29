@@ -38,6 +38,16 @@
           <button type="button" class="proof-abandon" id="proof-abandon">やめる</button>
         </div>
       </div>
+      <div class="proof-banner proof2-banner hidden" id="proof2-banner">
+        <div class="proof-banner-title">整数の証明中：<span id="proof2-banner-name"></span></div>
+        <div class="proof-banner-rule" id="proof2-banner-rule"></div>
+        <div class="goal-text" id="proof2-banner-text"></div>
+        <div class="bar"><div class="bar-fill" id="proof2-banner-bar"></div></div>
+        <div class="proof-banner-actions">
+          <span class="proof2-note">目標に届くと自動で完成する</span>
+          <button type="button" class="proof-abandon" id="proof2-abandon">やめる</button>
+        </div>
+      </div>
       <div class="goal" id="goal">
         <div class="goal-text" id="goal-text"></div>
         <div class="bar"><div class="bar-fill" id="goal-bar"></div></div>
@@ -128,7 +138,7 @@
       <h2>次の層へ</h2>
       <div class="expand" id="layer3">
         <div class="expand-title">拡張：有理数</div>
-        <div class="expand-desc">整数を貯めると、数の世界を「有理数」へ広げられる。</div>
+        <div class="expand-desc">整数を貯め、整数の証明を 4 つ完成させると、数の世界を「有理数」へ広げられる。</div>
         <div class="goal-text" id="layer3-text"></div>
         <div class="bar"><div class="bar-fill" id="layer3-bar"></div></div>
         <button type="button" class="expand-btn" disabled>第 3 層は準備中</button>
@@ -139,6 +149,11 @@
     <section class="panel" data-panel="proofs">
       <p class="note">証明を始めると、今の周がリセットされ（桁はもらえません）、制約付きの周になります。この周で数えた合計が目標に届けば完成。定理（永続的な効果）が手に入り、通常の繰り上がりと同じだけ桁ももらえます。証明は 1 つずつ順番に開きます。</p>
       <ul class="proofs" id="proofs"></ul>
+      <div class="hidden" id="proofs2-section">
+        <h2>整数の証明</h2>
+        <p class="note">開始すると第 1 層がリセットされ（整数はもらえません）、制約付きで第 1 層を遊び直します。所持している桁が目標に届くと自動で完成し、定理が手に入って、通常の拡張と同じだけ整数ももらえます。4 つとも挑戦できます。</p>
+        <ul class="proofs" id="proofs2"></ul>
+      </div>
     </section>
 
     <!-- 設定 -->

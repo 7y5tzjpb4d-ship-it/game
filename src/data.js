@@ -253,9 +253,9 @@ export const INTEGER_UPGRADES = [
   { id: 'softcapShift', name: '限界の突破', cost: 1e4, desc: '繰り返し強化の値段が急に上がり始めるレベル +40' },
   // ここから「利息」：所持している整数が毎秒一定の割合で増える（後半の伸びの軸）
   { id: 'interest1', name: '利息', cost: 1e6, interest: 0.02, desc: '所持している整数が毎秒 2% 増える' },
-  { id: 'interest2', name: '複利', cost: 1e20, interest: 0.05, desc: '所持している整数が毎秒 5% 増える（利息と重ならない）' },
-  { id: 'interest3', name: '連続複利', cost: 1e60, interest: 0.1, desc: '所持している整数が毎秒 10% 増える' },
-  { id: 'interest4', name: '指数関数', cost: 1e120, interest: 0.2, desc: '所持している整数が毎秒 20% 増える' },
+  { id: 'interest2', name: '複利', cost: 1e20, interest: 0.05, proofs2: 1, desc: '所持している整数が毎秒 5% 増える（利息と重ならない）' },
+  { id: 'interest3', name: '連続複利', cost: 1e60, interest: 0.1, proofs2: 2, desc: '所持している整数が毎秒 10% 増える' },
+  { id: 'interest4', name: '指数関数', cost: 1e120, interest: 0.2, proofs2: 3, desc: '所持している整数が毎秒 20% 増える' },
 ];
 
 // 整数で何度でも買える強化。値段は baseCost × growth^(レベル)
@@ -267,7 +267,39 @@ export const FACTORY_BOOST_MULT = 3;
 export const EXPAND_BOOST_MULT = 2;
 export const SOFTCAP_SHIFT = 40;
 
-// 第 3 層「有理数」への入口（未実装）：所持している整数がこの値に届く
+// 整数の証明（第 2 層の証明）：整数タブが開くと同時に、証明タブで挑戦できる（4 つとも最初から）。
+// 開始すると第 1 層がリセットされ（整数はもらえない）、制約付きで第 1 層を遊び直す。
+// 所持している桁が 10^goal に届けば完成。定理が手に入り、通常の拡張と同じだけ整数ももらえる。
+// 目標は、上から順に 1 つずつ届くよう段階的に置いている（利息の各段階の条件にもなる）
+export const PROOFS2 = [
+  {
+    id: 'blankSlate', name: '白紙から', goal: 185,
+    rule: '基礎の継承が効かず、第 1 層の証明もなかったことになる（終われば元に戻る）',
+    reward: '基礎の継承に、指数表記〜対数も含まれる',
+  },
+  {
+    id: 'noRepeat', name: '繰り返しの禁止', goal: 290,
+    rule: '繰り返し強化（三倍の数・倍の桁）が買えない',
+    reward: '負の数の工場の生産 ×100',
+  },
+  {
+    id: 'halfDigits', name: '桁の目減り', goal: 350,
+    rule: '繰り上がりで得られる桁が大きく減る（10^x 桁 → 10^(x/2) 桁）',
+    reward: '利息の割合 ×1.5',
+  },
+  {
+    id: 'selfCalc', name: '自力の計算', goal: 1200,
+    rule: '自動購入・自動繰り上がり・自動の公理が使えない',
+    reward: '拡張で得られる整数 ×10',
+  },
+];
+export const SELF_CALC_REWARD = 10;
+export const NO_REPEAT_REWARD = 100;
+export const BLANK_SLATE_EXTRA_UPGRADES = ['exponent', 'weight', 'scientific', 'power', 'logarithm'];
+export const HALF_DIGITS_POWER = 0.5;
+export const HALF_DIGITS_REWARD = 1.5;
+
+// 第 3 層「有理数」への入口（未実装）：所持している整数がこの値に届き、整数の証明を 4 つ完成させる
 export const LAYER3_INTEGERS = '1e250';
 
 // オフライン進行の上限（秒）
