@@ -1,7 +1,7 @@
 // 画面の組み立てと更新
 import { Big, format } from './big.js';
 import {
-  TIERS, UPGRADES, REPEATABLES, PROOFS, CARRY_LOG10, HCN, EXPAND_DIGITS, FEW_TOOLS_LIMIT,
+  TIERS, UPGRADES, REPEATABLES, PROOFS, PROOFS2, CARRY_LOG10, HCN, EXPAND_DIGITS, FEW_TOOLS_LIMIT,
   FACTORY, INTEGER_UPGRADES, LAYER3_INTEGERS, INTEGER_REPEATABLES,
 } from './data.js';
 import {
@@ -14,6 +14,7 @@ import {
   startProof, abandonProof, completeProof,
   expand, expandGain, layer2Visible, hasInt, factoryCost, factoryUnlocked, buyFactory, factoryProduction,
   negCountLog, negDigitLog, integerUpgradeState, buyIntegerUpgrade,
+  proofs2Available, proven2, proven2Count, inProof2, activeProof2, startProof2, abandonProof2,
   intLevel, integerRepeatableCost, buyIntegerRepeatable, expandNegExponent, interestRate, buyFactoryMax,
 } from './logic.js';
 
@@ -42,6 +43,7 @@ export class UI {
     this.buildUpgrades();
     this.buildRepeatables();
     this.buildProofs();
+    this.buildProofs2();
     this.buildFactory();
     this.buildIntegerUpgrades();
     this.buildIntegerRepeatables();
@@ -149,6 +151,26 @@ export class UI {
     });
   }
 
+  buildProofs2() {
+    const list = $('#proofs2');
+    list.innerHTML = '';
+    this.proof2Els = PROOFS2.map((p) => {
+      const li = document.createElement('li');
+      li.className = 'proof';
+      li.innerHTML = `
+        <div class="proof-head">
+          <span class="proof-name">${p.name}</span>
+          <span class="proof-status"></span>
+        </div>
+        <div class="proof-line"><b>制約</b>　${p.rule}</div>
+        <div class="proof-line"><b>目標</b>　所持している桁 1e${p.goal}</div>
+        <div class="proof-line"><b>定理</b>　${p.reward}</div>
+        <button type="button" class="proof-start" data-proof2="${p.id}">挑戦する</button>`;
+      list.appendChild(li);
+      return { li, status: li.querySelector('.proof-status'), btn: li.querySelector('.proof-start'), p };
+    });
+  }
+
   buildFactory() {
     const list = $('#factory');
     list.innerHTML = '';
@@ -184,6 +206,7 @@ export class UI {
         <div class="upgrade-body">
           <div class="upgrade-name">${u.name}</div>
           <div class="upgrade-desc">${u.desc}</div>
+          ${u.proofs2 ? `<div class="upgrade-req">必要：整数の証明 ${u.proofs2} つ</div>` : ''}
         </div>
         <button type="button" class="buy" data-int-upgrade="${u.id}"></button>`;
       list.appendChild(li);
@@ -316,6 +339,27 @@ export class UI {
         this.game.save();
         this.showTab('count');
       }
+    });
+    $('#proofs2').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-proof2]');
+      if (!btn) return;
+      const p = PROOFS2.find((x) => x.id === btn.dataset.proof2);
+      const ok = window.confirm(
+        `整数の証明「${p.name}」を始めますか？\n第 1 層がリセットされ、整数はもらえません。\n制約：${p.rule}\n目標：所持している桁 1e${p.goal}`,
+      );
+      if (!ok) return;
+      if (startProof2(this.state, p.id)) {
+        this.game.save();
+        this.showTab('count');
+      }
+    });
+    $('#proof2-abandon').addEventListener('click', () => {
+      const p = activeProof2(this.state);
+      if (!p) return;
+      if (!window.confirm(`整数の証明「${p.name}」をやめますか？\n第 1 層がリセットされ、整数はもらえません。`)) return;
+      abandonProof2(this.state);
+      this.game.save();
+      this.render();
     });
     $('#proof-complete').addEventListener('click', () => {
       const p = activeProof(this.state);
@@ -521,7 +565,7 @@ export class UI {
     if (document.querySelector('[data-panel="integers"]').classList.contains('active')) this.renderIntegers();
 
     const proofsTab = document.querySelector('[data-tab="proofs"]');
-    proofsTab.classList.toggle('hidden', !this.tabSeen('proofs', proofsAvailable(s)));
+    proofsTab.classList.toggle('hidden', !this.tabSeen('proofs', proofsAvailable(s) || proofs2Available(s)));
     proofsTab.classList.toggle('badge', proofsAvailable(s) && !s.proof && PROOFS.some((p) => !proven(s, p.id) && proofUnlocked(s, p.id)) && provenCount(s) === 0);
 
     if (document.querySelector('[data-panel="digits"]').classList.contains('active')) this.renderDigits();
@@ -557,6 +601,15 @@ export class UI {
 
   renderProofBanner() {
     const s = this.state;
+    const p2 = activeProof2(s);
+    $('#proof2-banner').classList.toggle('hidden', !p2);
+    if (p2) {
+      $('#proof2-banner-name').textContent = p2.name;
+      $('#proof2-banner-rule').textContent = `制約：${p2.rule}`;
+      const l2 = Math.max(0, s.digits.log10());
+      $('#proof2-banner-text').textContent = `所持している桁 ${format(s.digits)} / 1e${p2.goal}`;
+      $('#proof2-banner-bar').style.width = `${Math.min(100, (l2 / p2.goal) * 100)}%`;
+    }
     const p = activeProof(s);
     $('#proof-banner').classList.toggle('hidden', !p);
     if (!p) return;
@@ -570,6 +623,18 @@ export class UI {
 
   renderProofs() {
     const s = this.state;
+    const show2 = proofs2Available(s);
+    $('#proofs2-section').classList.toggle('hidden', !show2);
+    if (show2) {
+      this.proof2Els.forEach(({ li, status, btn, p }) => {
+        const done = proven2(s, p.id);
+        const active = inProof2(s, p.id);
+        li.classList.toggle('proven', done);
+        li.classList.toggle('active', active);
+        status.textContent = done ? '完成' : active ? '挑戦中' : '挑戦できる';
+        btn.classList.toggle('hidden', done || active || !!s.proof2 || !!s.proof);
+      });
+    }
     this.proofEls.forEach(({ li, status, btn, p }) => {
       const done = proven(s, p.id);
       const active = inProof(s, p.id);
@@ -746,8 +811,9 @@ export class UI {
     const ready = canExpand(s);
     $('#expand').classList.toggle('ready', ready);
     const expandBtn = $('#expand-btn');
-    expandBtn.disabled = !ready || !!s.proof;
-    expandBtn.textContent = !ready ? '拡張する' : s.proof ? '証明中は拡張できない' : `拡張する（整数 +${format(expandGain(s))}）`;
+    expandBtn.disabled = !ready || !!s.proof || !!s.proof2;
+    expandBtn.textContent = s.proof2 ? `整数の証明中（目標 1e${activeProof2(s).goal} で自動で完成）`
+      : !ready ? '拡張する' : s.proof ? '証明中は拡張できない' : `拡張する（整数 +${format(expandGain(s))}）`;
   }
 
   renderIntegers() {
@@ -788,7 +854,8 @@ export class UI {
     this.integerUpgradeEls.forEach(({ li, buy, u }) => {
       const st = integerUpgradeState(s, u);
       li.classList.toggle('owned', st === 'owned');
-      buy.classList.toggle('cant', st === 'expensive');
+      li.classList.toggle('locked', st === 'locked');
+      buy.classList.toggle('cant', st === 'expensive' || st === 'locked');
       buy.textContent = st === 'owned' ? '取得済み' : `${format(u.cost)} 整数`;
     });
     this.integerRepeatableEls.forEach(({ buy, level: lvEl, r }) => {
@@ -806,7 +873,7 @@ export class UI {
     t2.classList.toggle('on', s.autoExpand);
     t2.textContent = `自動拡張 ${s.autoExpand ? 'ON' : 'OFF'}`;
     const goal = Big.from(LAYER3_INTEGERS);
-    $('#layer3-text').textContent = `所持している整数 ${format(s.integers)} / ${format(goal)}`;
+    $('#layer3-text').textContent = `所持している整数 ${format(s.integers)} / ${format(goal)}　整数の証明 ${proven2Count(s)} / ${PROOFS2.length}`;
     $('#layer3-bar').style.width = `${Math.min(100, Math.max(0, s.integers.add(1).log10() / goal.log10()) * 100)}%`;
   }
 

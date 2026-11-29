@@ -10,8 +10,9 @@ import {
   isTierUnlocked, upgradeState, provenCount,
   expand, expandGain, buyFactory, factoryCost, buyIntegerUpgrade, negCountLog, countPerSec,
   buyFactoryMax, interestRate, buyIntegerRepeatable, intLevel,
+  startProof2, abandonProof2, proven2, autoBuyAllowed, negCountLog as negLog, integerUpgradeState, canReachLayer3,
 } from '../src/logic.js';
-import { REPEATABLES, PROOFS, UPGRADES } from '../src/data.js';
+import { REPEATABLES, PROOFS, UPGRADES, PROOFS2, INTEGER_UPGRADES } from '../src/data.js';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log(`ok  ${name}`); };
@@ -388,6 +389,65 @@ test('工場の最大購入と繰り返し強化', () => {
   s.integers = Big.from(1e4);
   assert.ok(buyIntegerRepeatable(s, 'factoryDouble'));
   assert.equal(intLevel(s, 'factoryDouble'), 1);
+});
+
+test('整数の証明：拡張したら挑戦でき、目標に届くと自動で完成する', () => {
+  const s = newGame();
+  assert.ok(!startProof2(s, 'selfCalc'), '拡張前は挑戦できない');
+  s.expansions = 1;
+  s.digits = Big.from('1e50');
+  assert.ok(startProof2(s, 'selfCalc'));
+  assert.ok(s.digits.isZero(), '第 1 層がリセットされる');
+  assert.ok(!startProof2(s, 'redInk'), '同時に 2 つは挑戦できない');
+  s.upgrades.autoCount = true;
+  assert.ok(!autoBuyAllowed(s, 0), '自力の計算では自動購入が使えない');
+  s.digits = Big.from('2e308');
+  assert.ok(expand(s).isZero(), '証明中は手動で拡張できない');
+  s.digits = Big.fromLog10(PROOFS2[0].goal);
+  for (let k = 0; k < 5; k++) tick(s, 0.1);
+  assert.ok(proven2(s, 'selfCalc'));
+  assert.equal(s.proof2, null);
+  assert.equal(s.expansions, 2, '完成と同時に拡張もする');
+});
+
+test('白紙から：第 1 層の証明をよけておき、終われば戻す', () => {
+  const s = newGame();
+  s.expansions = 1;
+  s.integerUpgrades.keepProofs = true;
+  s.integerUpgrades.startBasics = true;
+  s.proofs.primeTheorem = true;
+  assert.ok(startProof2(s, 'blankSlate'));
+  assert.ok(!proven(s, 'primeTheorem'), '挑戦中は証明がない');
+  assert.ok(!s.upgrades.tenFingers, '基礎の継承が効かない');
+  abandonProof2(s);
+  assert.ok(proven(s, 'primeTheorem'), 'やめると元に戻る');
+});
+
+test('繰り返しの禁止と桁の目減りの制約', () => {
+  const s = newGame();
+  s.expansions = 1;
+  startProof2(s, 'noRepeat');
+  s.upgrades.placeValue = true;
+  s.digits = Big.from(1e6);
+  assert.ok(!buyRepeatable(s, 'digitDouble'), '繰り返し強化が買えない');
+  abandonProof2(s);
+  s.runTotal = Big.from('1e60');
+  const full = digitsLog(s);
+  startProof2(s, 'halfDigits');
+  s.runTotal = Big.from('1e60');
+  close(digitsLog(s), full / 2);
+});
+
+test('指数関数と第 3 層は整数の証明が必要', () => {
+  const s = newGame();
+  s.integers = Big.from('1e300');
+  const ex = INTEGER_UPGRADES.find((u) => u.id === 'interest4');
+  assert.equal(integerUpgradeState(s, ex), 'locked');
+  s.proofs2 = { selfCalc: true, noRepeat: true };
+  assert.equal(integerUpgradeState(s, ex), 'affordable');
+  assert.ok(!canReachLayer3(s));
+  for (const p of PROOFS2) s.proofs2[p.id] = true;
+  assert.ok(canReachLayer3(s));
 });
 
 console.log(`\n${passed} 件成功`);

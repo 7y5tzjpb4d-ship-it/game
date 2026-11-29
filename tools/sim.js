@@ -12,9 +12,10 @@ import {
   buyRepeatable, repeatableState, repeatableCost, level, canExpand, startProof, abandonProof,
   completeProof, proofGoalReached, proven, proofsAvailable, inProof, serialize, deserialize,
   expand, expandGain, buyFactory, factoryCost, factoryUnlocked, buyIntegerUpgrade, integerUpgradeState,
-  canReachLayer3, negCountLog, buyFactoryMax, interestRate, buyIntegerRepeatable, integerRepeatableCost, intLevel, expandNegExponent,
+  canReachLayer3, negCountLog, buyFactoryMax, interestRate, buyIntegerRepeatable, startProof2,
+  abandonProof2, proven2, proven2Count, proof2GoalReached, integerRepeatableCost, intLevel, expandNegExponent,
 } from '../src/logic.js';
-import { TIERS, UPGRADES, REPEATABLES, PROOFS, EXPAND_DIGITS, FACTORY, INTEGER_UPGRADES, INTEGER_REPEATABLES } from '../src/data.js';
+import { TIERS, UPGRADES, REPEATABLES, PROOFS, PROOFS2, EXPAND_DIGITS, FACTORY, INTEGER_UPGRADES, INTEGER_REPEATABLES } from '../src/data.js';
 import { Big, format } from '../src/big.js';
 
 const maxRuns = Number(process.argv[2] || 3000);
@@ -134,11 +135,73 @@ function spendIntegers() {
   state.integers = state.integers.add(keep);
   return bought;
 }
+// SIM_PROBE2=1 のとき、整数が 1e6, 1e20, 1e60, 1e120 を超えた時点で、各整数の証明を 15 分遊んで
+// 所持している桁（log10）の最大値を測る
+const probe2Marks = [6, 20, 60, 120];
+function probeProofs2() {
+  if (!process.env.SIM_PROBE2) return;
+  const lg = state.integers.log10();
+  while (probe2Marks.length && lg >= probe2Marks[0]) {
+    const mark = probe2Marks.shift();
+    const base = serialize(state);
+    const res = {};
+    for (const p of PROOFS2) {
+      const s2 = deserialize(base);
+      s2.autoExpand = false;
+      startProof2(s2, p.id);
+      s2.proofs2 = {}; // 到達判定で終わらないよう、完成判定は見ない（goal を外す）
+      s2.proof2 = p.id;
+      let best = -Infinity;
+      for (let t = 0; t < 15 * 60; t += DT) {
+        const mode = has(s2, 'divisor') ? 'milestone' : 'max';
+        if (p.id !== 'selfCalc' || Math.floor(t / 5) !== Math.floor((t - DT) / 5)) {
+          for (let i = TIERS.length - 1; i >= 0; i--) buyBest(s2, i, mode);
+        }
+        // 自動繰り上がりが使えないときは、30 秒ごとに手で繰り上がる想定
+        if ((p.id === 'selfCalc' || !has(s2, 'autoCarry')) && canCarry(s2) && s2.runTime > 30) carry(s2);
+        s2.proofs2 = {};
+        tick(s2, DT);
+        best = Math.max(best, s2.digits.log10());
+      }
+      res[p.name] = best.toFixed(0);
+    }
+    console.log(`  [整数の証明の到達値] 整数 1e${mark} の時点（${fmtT(total)}）：${JSON.stringify(res)}`);
+  }
+}
+// 整数の証明に挑戦する：10 分で届かなければやめる。挑戦は 10 回の拡張ごとに 1 つずつ
+let nextProof2Try = 0;
+let proof2Turn = 0;
+function tryProofs2() {
+  if (process.env.SIM_PROBE2 || state.expansions < nextProof2Try) return;
+  const open = PROOFS2.filter((x) => !proven2(state, x.id));
+  if (!open.length) return;
+  const p = open[proof2Turn++ % open.length];
+  nextProof2Try = state.expansions + 10;
+  startProof2(state, p.id);
+  let t = 0;
+  while (t < 10 * 60 && state.proof2) {
+    const mode = has(state, 'divisor') ? 'milestone' : 'max';
+    for (let i = TIERS.length - 1; i >= 0; i--) buyBest(state, i, mode);
+    if ((p.id === 'selfCalc' || !has(state, 'autoCarry')) && canCarry(state) && state.runTime > 30) carry(state);
+    tick(state, DT);
+    t += DT;
+  }
+  total += t;
+  if (state.proof2) {
+    abandonProof2(state);
+    console.log(`  整数の証明 断念：${p.name}（${fmtT(total)}）`);
+  } else {
+    console.log(`  整数の証明 完成：${p.name}（${fmtT(total)}、挑戦 ${fmtT(t)}）`);
+    nextProof2Try = state.expansions;
+  }
+}
 function reportExpansion(r, gain) {
+  probeProofs2();
   const bought = spendIntegers();
   const fac = state.factory.map((f) => f.bought).join('/');
-  console.log(`拡張 ${String(state.expansions).padStart(3)} 回目：${fmtT(total).padStart(9)}（前回から ${fmtT(total - lastExpandAt)}）整数 +${format(gain)}  所持 ${format(state.integers)}  工場 ${fac} 倍化${intLevel(state, 'factoryDouble')}${bought.length ? `  強化: ${bought.join('、')}` : ''}${canReachLayer3(state) ? '  ★第 3 層' : ''}`);
+  console.log(`拡張 ${String(state.expansions).padStart(3)} 回目：${fmtT(total).padStart(9)}（前回から ${fmtT(total - lastExpandAt)}）整数 +${format(gain)}  所持 ${format(state.integers)}  工場 ${fac} 倍化${intLevel(state, 'factoryDouble')}${bought.length ? `  強化: ${bought.join('、')}` : ''}  証明2:${proven2Count(state)}${canReachLayer3(state) ? '  ★第 3 層' : ''}`);
   lastExpandAt = total;
+  tryProofs2();
 }
 let total = 0;
 let lastPrint = -1;

@@ -15,6 +15,8 @@ import {
   EXPAND_LOG10, EXPAND_GAIN_DIVISOR, EXPAND_NEG_EXPONENT, EXPAND_MIN_GAIN, BASIC_UPGRADES, FACTORY, FACTORY_ENERGY_RATE, FACTORY_CHAIN_RATE,
   NEG_COUNT_EXPONENT, NEG_DIGIT_EXPONENT, INTEGER_UPGRADES, FACTORY_BOOST_MULT, EXPAND_BOOST_MULT,
   SOFTCAP_SHIFT, LAYER3_INTEGERS, INTEGER_REPEATABLES, FACTORY_DOUBLE_MULT,
+  PROOFS2, SELF_CALC_REWARD, NO_REPEAT_REWARD, BLANK_SLATE_EXTRA_UPGRADES,
+  HALF_DIGITS_POWER, HALF_DIGITS_REWARD,
 } from './data.js';
 
 export const SAVE_VERSION = 1;
@@ -107,6 +109,9 @@ export function newGame() {
     autoExpand: true,
     factoryBuyMode: 'one',
     seenTabs: {},
+    proof2: null,
+    proofs2: {},
+    stashedProofs: null,
     autoDigitUpgrades: true,
     // 第 1 層
     digits: ZERO,
@@ -179,6 +184,10 @@ export function deserialize(text) {
   state.negEnergy = Big.from(raw.negEnergy);
   state.autoExpand = raw.autoExpand !== false;
   state.factoryBuyMode = raw.factoryBuyMode === 'max' ? 'max' : 'one';
+  state.proof2 = PROOFS2.some((p) => p.id === raw.proof2) ? raw.proof2 : null;
+  state.proofs2 = {};
+  for (const p of PROOFS2) if (raw.proofs2?.[p.id]) state.proofs2[p.id] = true;
+  state.stashedProofs = raw.stashedProofs && typeof raw.stashedProofs === 'object' ? { ...raw.stashedProofs } : null;
   state.seenTabs = {};
   for (const k of ['digits', 'proofs', 'integers']) if (raw.seenTabs?.[k]) state.seenTabs[k] = true;
   // この記録を入れる前のセーブ：進み具合から出ていたはずのタブを補う
@@ -462,7 +471,7 @@ export function buyBest(state, i, mode) {
 }
 
 export function autoBuyAllowed(state, i) {
-  if (!state.auto) return false;
+  if (!state.auto || inProof2(state, 'selfCalc')) return false;
   if (i <= 2) return has(state, 'autoCount');
   return has(state, 'autoCount2');
 }
@@ -496,6 +505,7 @@ export function digitsLog(state, l = state.runTotal.log10()) {
   if (has(state, 'googol')) lg += provenCount(state) * GOOGOL_LOG_PER_PROOF;
   lg += negDigitLog(state);
   if (has(state, 'arrow') && lg > 0) lg *= ARROW_POWER;
+  if (inProof2(state, 'halfDigits') && lg > 0) lg *= HALF_DIGITS_POWER;
   return lg;
 }
 
@@ -563,7 +573,7 @@ export function autoCarryGuardTime(state) {
 function shouldAutoCarry(state) {
   if (!canCarry(state)) return false;
   if (state.readyTime === null) state.readyTime = state.runTime;
-  if (!autoCarryAvailable(state) || !state.autoCarry || state.proof) return false;
+  if (!autoCarryAvailable(state) || !state.autoCarry || state.proof || inProof2(state, 'selfCalc')) return false;
   if (state.autoCarryMode === 'time') return state.runTime >= state.autoCarryTime;
   if (state.autoCarryMode === 'amount') {
     // 得られる桁 ≥ 所持している桁 × 指定の倍率（所持が 1 未満なら 1 として扱う）
@@ -596,7 +606,12 @@ export function tick(state, dt) {
     state.autoBuyTimer = 0;
     autoBuy(state);
     autoBuyDigitUpgrades(state);
-    if (hasInt(state, 'autoExpand') && state.autoExpand && canExpand(state) && !state.proof) {
+    if (proof2GoalReached(state) && !state.proof) {
+      // 整数の証明は目標に届いたら自動で完成させる
+      state.lastExpandGain = completeProof2(state);
+      return 0;
+    }
+    if (hasInt(state, 'autoExpand') && state.autoExpand && canExpand(state) && !state.proof && !state.proof2) {
       state.lastExpandGain = expand(state);
       return 0;
     }
@@ -657,7 +672,7 @@ export function repeatableCost(r, lv, state = null) {
 }
 
 export function repeatableState(state, r) {
-  if (!r.requires.every((id) => has(state, id))) return 'locked';
+  if (!r.requires.every((id) => has(state, id)) || inProof2(state, 'noRepeat')) return 'locked';
   return state.digits.gte(repeatableCost(r, level(state, r.id), state)) ? 'affordable' : 'expensive';
 }
 
@@ -681,9 +696,12 @@ export function resetLayer1(state) {
   state.digitsTotal = ZERO;
   state.lastGain = ZERO;
   state.upgrades = {};
-  if (hasInt(state, 'startBasics')) for (const id of BASIC_UPGRADES) state.upgrades[id] = true;
+  if (hasInt(state, 'startBasics') && !inProof2(state, 'blankSlate')) {
+    for (const id of BASIC_UPGRADES) state.upgrades[id] = true;
+    if (proven2(state, 'blankSlate')) for (const id of BLANK_SLATE_EXTRA_UPGRADES) state.upgrades[id] = true;
+  }
   state.levels = {};
-  if (!hasInt(state, 'keepProofs')) state.proofs = {};
+  if (!hasInt(state, 'keepProofs') || inProof2(state, 'blankSlate')) state.proofs = {};
   state.proof = null;
   newRun(state);
 }
@@ -694,6 +712,7 @@ export function expandGain(state) {
     + expandNegExponent(state) * state.negEnergy.add(1).log10();
   let g = Big.fromLog10(lg).floor().max(EXPAND_MIN_GAIN);
   if (hasInt(state, 'expandBoost')) g = g.mul(EXPAND_BOOST_MULT);
+  if (proven2(state, 'selfCalc')) g = g.mul(SELF_CALC_REWARD);
   return g;
 }
 
@@ -706,11 +725,12 @@ export function expandNegExponent() {
 export function interestRate(state) {
   let r = 0;
   for (const u of INTEGER_UPGRADES) if (u.interest && hasInt(state, u.id)) r = Math.max(r, u.interest);
+  if (proven2(state, 'halfDigits')) r *= HALF_DIGITS_REWARD;
   return r;
 }
 
 export function expand(state) {
-  if (state.proof) return ZERO;
+  if (state.proof || state.proof2) return ZERO;
   const gain = expandGain(state);
   if (gain.isZero()) return ZERO;
   state.integers = state.integers.add(gain);
@@ -725,7 +745,72 @@ export function layer2Visible(state) {
 }
 
 export function canReachLayer3(state) {
-  return state.integers.gte(LAYER3_INTEGERS);
+  return state.integers.gte(LAYER3_INTEGERS) && proven2Count(state) >= PROOFS2.length;
+}
+
+// ---------- 整数の証明（第 2 層の証明） ----------
+
+export function proven2(state, id) {
+  return !!state.proofs2?.[id];
+}
+
+export function proven2Count(state) {
+  return PROOFS2.filter((p) => proven2(state, p.id)).length;
+}
+
+export function inProof2(state, id) {
+  return state.proof2 === id;
+}
+
+export function activeProof2(state) {
+  return PROOFS2.find((p) => p.id === state.proof2) ?? null;
+}
+
+// 整数タブが開いたら、4 つとも挑戦できる
+export function proofs2Available(state) {
+  return state.expansions > 0;
+}
+
+export function proof2GoalReached(state) {
+  const p = activeProof2(state);
+  return !!p && state.digits.log10() >= p.goal;
+}
+
+// 白紙からの間は第 1 層の証明をよけておき、終わったら戻す
+function restoreStashedProofs(state) {
+  if (!state.stashedProofs) return;
+  for (const [id, v] of Object.entries(state.stashedProofs)) if (v) state.proofs[id] = true;
+  state.stashedProofs = null;
+}
+
+// 整数の証明を始める：第 1 層をリセットして制約付きで遊び直す（整数はもらえない）
+export function startProof2(state, id) {
+  if (!proofs2Available(state) || state.proof2 || state.proof || proven2(state, id)) return false;
+  if (!PROOFS2.some((p) => p.id === id)) return false;
+  state.proof2 = id;
+  if (id === 'blankSlate') state.stashedProofs = { ...state.proofs };
+  resetLayer1(state);
+  return true;
+}
+
+export function abandonProof2(state) {
+  if (!state.proof2) return false;
+  const wasBlank = state.proof2 === 'blankSlate';
+  state.proof2 = null;
+  resetLayer1(state);
+  if (wasBlank) restoreStashedProofs(state);
+  return true;
+}
+
+// 整数の証明を完成させる：定理を得て、通常の拡張と同じだけ整数ももらう
+export function completeProof2(state) {
+  if (!proof2GoalReached(state) || state.proof) return ZERO;
+  const id = state.proof2;
+  state.proofs2[id] = true;
+  state.proof2 = null;
+  const gain = expand(state);
+  if (id === 'blankSlate') restoreStashedProofs(state);
+  return gain;
 }
 
 // ---------- 負の数の工場 ----------
@@ -774,6 +859,7 @@ export function buyFactoryMax(state, i) {
 export function factoryMult(state) {
   let m = Big.fromLog10(intLevel(state, 'factoryDouble') * Math.log10(FACTORY_DOUBLE_MULT));
   if (hasInt(state, 'factoryBoost')) m = m.mul(FACTORY_BOOST_MULT);
+  if (proven2(state, 'noRepeat')) m = m.mul(NO_REPEAT_REWARD);
   return m;
 }
 
@@ -827,6 +913,7 @@ export function negDigitLog(state) {
 
 export function integerUpgradeState(state, u) {
   if (hasInt(state, u.id)) return 'owned';
+  if (u.proofs2 && proven2Count(state) < u.proofs2) return 'locked';
   return state.integers.gte(u.cost) ? 'affordable' : 'expensive';
 }
 
@@ -840,7 +927,7 @@ export function buyIntegerUpgrade(state, id) {
 
 // 自動の公理：桁の強化と繰り返し強化を安い順に買う
 export function autoBuyDigitUpgrades(state, maxBuys = 50) {
-  if (!hasInt(state, 'autoDigitUpgrades') || !state.autoDigitUpgrades) return 0;
+  if (!hasInt(state, 'autoDigitUpgrades') || !state.autoDigitUpgrades || inProof2(state, 'selfCalc')) return 0;
   let n = 0;
   while (n < maxBuys) {
     let best = null;

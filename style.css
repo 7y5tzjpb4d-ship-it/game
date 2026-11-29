@@ -625,3 +625,14 @@ body[data-layer="2"] [data-panel="integers"] .genes-head {
   border: 1px solid var(--text);
   border-top: 3px double var(--text);
 }
+
+/* 整数の証明（証明タブの黒板の上でも、赤インクで区別する） */
+.proof2-banner { border-color: #e07a6e !important; }
+.proof2-banner .proof-banner-title { color: #e07a6e; }
+.proof2-banner .bar-fill { background: #e07a6e; }
+.proof2-note { flex: 1; align-self: center; font-size: 12px; color: var(--muted); }
+#proofs2 .proof { border-color: rgba(224, 122, 110, 0.55); }
+#proofs2 .proof.proven { border-color: #e07a6e; }
+#proofs2 .proof.proven .proof-status { color: #e07a6e; }
+#proofs2 .proof-start { background: #e07a6e; color: #2a0f0b; }
+body[data-layer="2"] .proof2-banner { border-left-color: #c0392b !important; }
