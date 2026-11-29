@@ -106,6 +106,7 @@ export function newGame() {
     negEnergy: ZERO,
     autoExpand: true,
     factoryBuyMode: 'one',
+    seenTabs: {},
     autoDigitUpgrades: true,
     // 第 1 層
     digits: ZERO,
@@ -178,6 +179,11 @@ export function deserialize(text) {
   state.negEnergy = Big.from(raw.negEnergy);
   state.autoExpand = raw.autoExpand !== false;
   state.factoryBuyMode = raw.factoryBuyMode === 'max' ? 'max' : 'one';
+  state.seenTabs = {};
+  for (const k of ['digits', 'proofs', 'integers']) if (raw.seenTabs?.[k]) state.seenTabs[k] = true;
+  // この記録を入れる前のセーブ：進み具合から出ていたはずのタブを補う
+  if (state.expansions > 0) Object.assign(state.seenTabs, { digits: true, proofs: true, integers: true });
+  if (Object.keys(state.proofs).length > 0) state.seenTabs.proofs = true;
   state.autoDigitUpgrades = raw.autoDigitUpgrades !== false;
   state.tiers = TIERS.map((_, i) => ({
     count: Big.from(raw.tiers?.[i]?.count),

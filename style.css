@@ -481,6 +481,11 @@ body[data-layer="1"] .genes-count { font-family: "Klee One", sans-serif; }
 body[data-layer="1"] h2 { color: var(--accent); font-weight: 600; }
 body[data-layer="1"] .seg { background: rgba(0, 0, 0, 0.2); border-style: dashed; }
 body[data-layer="1"] .bar { background: rgba(255, 255, 255, 0.1); }
+body[data-layer="1"] .toast {
+  background: #173126;
+  border: 1.5px dashed var(--border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
 
 /* ---------- 第 2 層：帳簿（赤字の世界） ---------- */
 body[data-layer="2"] {
@@ -555,3 +560,68 @@ body[data-layer="2"] h2 {
 body[data-layer="2"] .genes-count { color: var(--gene); }
 body[data-layer="2"] .toast { background: var(--text); color: #fbf7ec; border: none; }
 body[data-layer="2"] textarea { background: #fff; }
+
+/* ---------- 第 2 層のタブ：帳簿の表のレイアウト ---------- */
+/* 工場と強化を、カードではなく帳簿の行として並べる */
+body[data-layer="2"] #factory,
+body[data-layer="2"] #integer-upgrades,
+body[data-layer="2"] #integer-repeatables {
+  gap: 0;
+  border: 1px solid var(--text);
+  background: var(--surface);
+}
+body[data-layer="2"] #factory > li,
+body[data-layer="2"] #integer-upgrades > li,
+body[data-layer="2"] #integer-repeatables > li {
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-left: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 8px 10px;
+}
+body[data-layer="2"] #factory > li:last-child,
+body[data-layer="2"] #integer-upgrades > li:last-child,
+body[data-layer="2"] #integer-repeatables > li:last-child { border-bottom: none; }
+/* 行の左端は欄の番号のように */
+body[data-layer="2"] #factory .tier-icon {
+  width: 56px;
+  justify-content: flex-start;
+  border-right: 1px solid var(--border);
+  margin-right: 4px;
+}
+body[data-layer="2"] #factory .buy,
+body[data-layer="2"] #integer-upgrades .buy,
+body[data-layer="2"] #integer-repeatables .buy {
+  min-height: 40px;
+  width: 96px;
+  background: transparent;
+  color: var(--gene);
+  border: 1px solid var(--gene);
+  font-size: 13px;
+}
+body[data-layer="2"] #factory .buy small { color: var(--gene); opacity: 1; }
+body[data-layer="2"] #factory .buy.cant,
+body[data-layer="2"] #integer-upgrades .buy.cant,
+body[data-layer="2"] #integer-repeatables .buy.cant { color: var(--muted); border-color: var(--border); background: transparent; }
+body[data-layer="2"] #integer-upgrades .upgrade.owned .buy { border: none; color: var(--gene); }
+body[data-layer="2"] #integer-upgrades .upgrade.owned .upgrade-name::after {
+  content: '済';
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--gene);
+  color: var(--gene);
+  font-size: 11px;
+}
+/* 見出しは帳簿の欄見出し */
+body[data-layer="2"] [data-panel="integers"] h2 {
+  margin-top: 18px;
+  letter-spacing: 0.1em;
+}
+body[data-layer="2"] [data-panel="integers"] .genes-head {
+  text-align: left;
+  border-left: none;
+  border: 1px solid var(--text);
+  border-top: 3px double var(--text);
+}

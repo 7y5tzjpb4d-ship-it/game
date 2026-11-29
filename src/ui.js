@@ -19,6 +19,9 @@ import {
 
 const $ = (sel) => document.querySelector(sel);
 
+// タブが属する層（テーマの切り替えに使う）。ここにないタブは今いる層のテーマ
+const TAB_LAYER = { count: '1', digits: '1', proofs: '1', integers: '2' };
+
 function fmtTime(sec) {
   sec = Math.floor(sec);
   const h = Math.floor(sec / 3600);
@@ -444,6 +447,14 @@ export class UI {
     return buyByMode(this.state, i);
   }
 
+  // 一度出たタブは記録して、以降は出したままにする
+  tabSeen(name, visibleNow) {
+    const s = this.state;
+    if (!s.seenTabs) s.seenTabs = {};
+    if (visibleNow) s.seenTabs[name] = true;
+    return !!s.seenTabs[name];
+  }
+
   showTab(name) {
     document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('[data-panel]').forEach((p) => p.classList.toggle('active', p.dataset.panel === name));
@@ -461,9 +472,12 @@ export class UI {
 
   // ---------- 更新 ----------
 
-  // 今いる層に合わせて画面のテーマ（黒板・帳簿など）を切り替える
+  // 表示中のタブが属する層に合わせて、画面のテーマ（黒板・帳簿など）を切り替える。
+  // 設定タブは、今いる層のテーマ
   applyTheme() {
-    const layer = this.state.expansions > 0 ? '2' : '1';
+    const active = document.querySelector('[data-tab].active')?.dataset.tab;
+    const current = this.state.expansions > 0 ? '2' : '1';
+    const layer = TAB_LAYER[active] ?? current;
     if (document.body.dataset.layer === layer) return;
     document.body.dataset.layer = layer;
     const color = getComputedStyle(document.body).getPropertyValue(layer === '2' ? '--surface' : '--frame-dark').trim();
@@ -498,16 +512,16 @@ export class UI {
 
     // 桁タブは一度でも繰り上がれるようになったら出す
     const digitsTab = document.querySelector('[data-tab="digits"]');
-    digitsTab.classList.toggle('hidden', !(s.carries > 0 || canCarry(s)));
+    digitsTab.classList.toggle('hidden', !this.tabSeen('digits', s.carries > 0 || canCarry(s)));
     digitsTab.classList.toggle('badge', s.carries > 0 && UPGRADES.some((u) => upgradeState(s, u) === 'affordable'));
 
     const intTab = document.querySelector('[data-tab="integers"]');
-    intTab.classList.toggle('hidden', !layer2Visible(s));
+    intTab.classList.toggle('hidden', !this.tabSeen('integers', layer2Visible(s)));
     intTab.classList.toggle('badge', s.expansions > 0 && INTEGER_UPGRADES.some((u) => integerUpgradeState(s, u) === 'affordable'));
     if (document.querySelector('[data-panel="integers"]').classList.contains('active')) this.renderIntegers();
 
     const proofsTab = document.querySelector('[data-tab="proofs"]');
-    proofsTab.classList.toggle('hidden', !proofsAvailable(s));
+    proofsTab.classList.toggle('hidden', !this.tabSeen('proofs', proofsAvailable(s)));
     proofsTab.classList.toggle('badge', proofsAvailable(s) && !s.proof && PROOFS.some((p) => !proven(s, p.id) && proofUnlocked(s, p.id)) && provenCount(s) === 0);
 
     if (document.querySelector('[data-panel="digits"]').classList.contains('active')) this.renderDigits();
@@ -563,7 +577,8 @@ export class UI {
       li.classList.toggle('proven', done);
       li.classList.toggle('active', active);
       li.classList.toggle('locked', !done && !open);
-      status.textContent = done ? '完成' : active ? '挑戦中' : open ? '挑戦できる' : '前の証明を完成させると開く';
+      status.textContent = done ? '完成' : active ? '挑戦中' : open ? '挑戦できる'
+        : !proofsAvailable(s) ? '対数を取ると挑戦できる' : '前の証明を完成させると開く';
       btn.classList.toggle('hidden', done || active || !open || !!s.proof);
     });
   }
