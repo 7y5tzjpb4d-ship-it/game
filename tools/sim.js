@@ -186,7 +186,7 @@ function probeProofs2() {
     console.log(`  [整数の証明の到達値] 整数 1e${mark} の時点（${fmtT(total)}）：${JSON.stringify(res)}`);
   }
 }
-// 整数の証明に挑戦する：10 分で届かなければやめる。挑戦は 10 回の拡張ごとに 1 つずつ
+// 整数の証明に挑戦する：5 分で届かなければやめる。拡張 2 回ごとに次の証明へ挑戦する
 let nextProof2Try = 0;
 let proof2Turn = 0;
 function tryProofs2() {
@@ -195,10 +195,10 @@ function tryProofs2() {
   // 次の証明（並び順で最初の未完成のもの）に挑戦する。目標は段階的に置いてある
   const p = PROOFS2.find((x) => !proven2(state, x.id));
   if (!p) return;
-  nextProof2Try = state.expansions + 5;
+  nextProof2Try = state.expansions + 2;
   startProof2(state, p.id);
   let t = 0;
-  while (t < 10 * 60 && state.proof2) {
+  while (t < 5 * 60 && state.proof2) {
     const mode = has(state, 'divisor') ? 'milestone' : 'max';
     for (let i = TIERS.length - 1; i >= 0; i--) buyBest(state, i, mode);
     if ((p.id === 'selfCalc' || !has(state, 'autoCarry')) && canCarry(state) && state.runTime > 30) carry(state);

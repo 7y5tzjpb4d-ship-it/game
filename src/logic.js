@@ -16,7 +16,7 @@ import {
   NEG_COUNT_EXPONENT, NEG_DIGIT_EXPONENT, INTEGER_UPGRADES, FACTORY_BOOST_MULT, EXPAND_BOOST_MULT,
   SOFTCAP_SHIFT, LAYER3_INTEGERS, INTEGER_REPEATABLES, FACTORY_DOUBLE_MULT,
   PROOFS2, SELF_CALC_REWARD, NO_REPEAT_REWARD, BLANK_SLATE_EXTRA_UPGRADES,
-  HALF_DIGITS_POWER, HALF_DIGITS_REWARD,
+  HALF_DIGITS_POWER, HALF_DIGITS_SOFTCAP_SLOPE,
 } from './data.js';
 
 export const SAVE_VERSION = 1;
@@ -714,7 +714,6 @@ export function expandGain(state) {
   let g = Big.fromLog10(lg).floor().max(EXPAND_MIN_GAIN);
   if (hasInt(state, 'expandBoost')) g = g.mul(EXPAND_BOOST_MULT);
   if (proven2(state, 'selfCalc')) g = g.mul(SELF_CALC_REWARD);
-  if (proven2(state, 'halfDigits')) g = g.mul(HALF_DIGITS_REWARD);
   return g;
 }
 
@@ -904,7 +903,8 @@ function tickFactory(state, dt) {
 export function negEffectLog(state) {
   const x = negEnergy(state).add(1).log10();
   if (x <= NEG_SOFTCAP) return x;
-  return NEG_SOFTCAP + (x - NEG_SOFTCAP) * NEG_SOFTCAP_SLOPE;
+  const slope = proven2(state, 'halfDigits') ? HALF_DIGITS_SOFTCAP_SLOPE : NEG_SOFTCAP_SLOPE;
+  return NEG_SOFTCAP + (x - NEG_SOFTCAP) * slope;
 }
 
 // 負のエネルギーによる倍率（log10）
