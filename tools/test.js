@@ -383,11 +383,11 @@ test('負のエネルギーの効き目を強める強化は、整数の証明�
   const s = newGame();
   s.integers = Big.from('1e100');
   assert.ok(buyIntegerUpgrade(s, 'negGain1'));
-  assert.equal(expandNegExponent(s), 1.3);
+  assert.equal(expandNegExponent(s), 1);
   assert.ok(!buyIntegerUpgrade(s, 'negGain2'), '証明 1 つが必要');
   s.proofs2.blankSlate = true;
   assert.ok(buyIntegerUpgrade(s, 'negGain2'));
-  assert.equal(expandNegExponent(s), 1.7);
+  assert.equal(expandNegExponent(s), 1.3);
 });
 
 test('工場の最大購入と繰り返し強化', () => {
@@ -469,6 +469,14 @@ test('繰り返し強化：値段が所持桁を超えたら買えない（グ�
   assert.ok(repeatableCost(r, level(s, 'countTriple'), s).gt(s.digits), '止まった時点で次の値段は所持桁より高い');
   // 状態を反映した値段は、反映しない値段より安い（グーゴルで急上昇が後ろにずれるため）
   assert.ok(repeatableCost(r, 200, s).lt(repeatableCost(r, 200, null)));
+});
+
+test('桁の目減りの定理でソフトキャップが緩む', () => {
+  const s = newGame();
+  s.negEnergy = Big.from('1e130');
+  close(negEffectLog(s), 30 + 100 * 0.6, 1e-6);
+  s.proofs2.halfDigits = true;
+  close(negEffectLog(s), 30 + 100 * 0.8, 1e-6);
 });
 
 console.log(`\n${passed} 件成功`);
