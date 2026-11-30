@@ -292,7 +292,7 @@ export const PROOFS2 = [
     reward: '負のエネルギーのソフトキャップが緩む（1e30 を超えた分の効き目 0.6 倍 → 0.8 倍）',
   },
   {
-    id: 'selfCalc', name: '自力の計算', goal: 9999,
+    id: 'selfCalc', name: '自力の計算', goal: 620,
     rule: '自動購入・自動繰り上がり・自動の公理が使えない',
     reward: '拡張で得られる整数 ×10',
   },
