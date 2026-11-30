@@ -9,7 +9,7 @@ import {
   startProof, abandonProof, completeProof, proofGoalReached, proven, proofUnlocked, tierProduction,
   isTierUnlocked, upgradeState, provenCount,
   expand, expandGain, buyFactory, factoryCost, buyIntegerUpgrade, negCountLog, countPerSec,
-  buyFactoryMax, buyIntegerRepeatable, intLevel, expandNegExponent,
+  buyFactoryMax, buyIntegerRepeatable, intLevel, expandNegExponent, negEffectLog,
   startProof2, abandonProof2, proven2, autoBuyAllowed, negCountLog as negLog, integerUpgradeState, canReachLayer3,
 } from '../src/logic.js';
 import { REPEATABLES, PROOFS, UPGRADES, PROOFS2, INTEGER_UPGRADES } from '../src/data.js';
@@ -331,15 +331,17 @@ test('基礎の継承：拡張後に基本の強化を持って始まる', () =>
   assert.ok(!s.upgrades.exponent, '記数法の進化は含まない');
 });
 
-test('負の数の工場：買うと数の生産が上がる', () => {
+test('負の数の工場：連鎖でエネルギーが貯まり、数の生産が上がる', () => {
   const s = newGame();
   s.integers = Big.from(100);
+  assert.ok(buyFactory(s, 0));
+  assert.ok(buyFactory(s, 1));
+  assert.ok(!buyFactory(s, 3), '前の段がないと買えない');
   s.tiers[0] = { count: Big.from(1), bought: 1 };
   const before = countPerSec(s).toNumber();
-  assert.ok(buyFactory(s, 0));
-  assert.ok(!buyFactory(s, 2), '前の段がないと買えない');
-  assert.ok(factoryCost(0, 1).gt(factoryCost(0, 0)));
-  assert.ok(negCountLog(s) > 0);
+  for (let k = 0; k < 100; k++) tick(s, 0.1);
+  assert.ok(s.factory[0].count.gt(1), '上の段が下の段を増やす');
+  assert.ok(s.negEnergy.gt(9));
   assert.ok(countPerSec(s).toNumber() > before);
 });
 
@@ -355,7 +357,7 @@ test('セーブの往復（第 2 層）', () => {
   const s = newGame();
   s.integers = Big.from('1.5e12');
   s.expansions = 4;
-  s.factory[1] = { count: Big.from(7), bought: 7 };
+  s.factory[1] = { count: Big.from(30), bought: 7 };
   s.negEnergy = Big.from('3e40');
   s.integerUpgrades.factoryBoost = true;
   const t = deserialize(serialize(s));
@@ -366,16 +368,15 @@ test('セーブの往復（第 2 層）', () => {
   assert.ok(t.integerUpgrades.factoryBoost);
 });
 
-test('負のエネルギーは工場の生産力そのもので、放置で増えない', () => {
+test('負のエネルギーは拡張でリセットされず、効き目にはソフトキャップがある', () => {
   const s = newGame();
-  s.integers = Big.from(100);
-  buyFactory(s, 0);
-  buyFactory(s, 1);
-  const before = negCountLog(s);
-  assert.ok(before > 0);
-  for (let k = 0; k < 100; k++) tick(s, 0.1);
-  assert.equal(s.factory[0].count.toNumber(), 1, '連鎖で増えない');
-  assert.equal(negCountLog(s), before, '時間では増えない');
+  s.negEnergy = Big.from('1e10');
+  s.digits = Big.from('2e308');
+  expand(s);
+  assert.equal(s.negEnergy.cmp('1e10'), 0, '拡張しても残る');
+  close(negEffectLog(s), 10, 1e-6);
+  s.negEnergy = Big.from('1e120');
+  close(negEffectLog(s), 20 + Math.sqrt(100), 1e-6);
 });
 
 test('負のエネルギーの効き目を強める強化は、整数の証明が必要', () => {

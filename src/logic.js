@@ -12,7 +12,7 @@ import {
   PROOFS, PRIME_MULT_PROVEN, DIVISOR_EXPONENT_PROVEN, FEW_TOOLS_REWARD_MULT, NAIVE_GROWTH,
   PERFECT_MULT_PROVEN, PERFECT_QUEST_POWER, FORGET_DIGITS_BONUS, RECURRENCE_MULT,
   GOOGOL_LOG_PER_PROOF, FEW_TOOLS_LIMIT, REPEATABLE_SOFTCAP_LEVEL, REPEATABLE_SOFTCAP_LEVEL_GOOGOL, REPEATABLE_SOFTCAP_STEEPNESS,
-  EXPAND_LOG10, EXPAND_GAIN_DIVISOR, EXPAND_NEG_EXPONENT, EXPAND_MIN_GAIN, BASIC_UPGRADES, FACTORY,
+  EXPAND_LOG10, EXPAND_GAIN_DIVISOR, EXPAND_NEG_EXPONENT, EXPAND_MIN_GAIN, BASIC_UPGRADES, FACTORY, FACTORY_ENERGY_RATE, FACTORY_CHAIN_RATE, NEG_SOFTCAP, NEG_SOFTCAP_POWER,
   NEG_COUNT_EXPONENT, NEG_DIGIT_EXPONENT, INTEGER_UPGRADES, FACTORY_BOOST_MULT, EXPAND_BOOST_MULT,
   SOFTCAP_SHIFT, LAYER3_INTEGERS, INTEGER_REPEATABLES, FACTORY_DOUBLE_MULT,
   PROOFS2, SELF_CALC_REWARD, NO_REPEAT_REWARD, BLANK_SLATE_EXTRA_UPGRADES,
@@ -177,11 +177,10 @@ export function deserialize(text) {
   for (const u of INTEGER_UPGRADES) if (raw.integerUpgrades?.[u.id]) state.integerUpgrades[u.id] = true;
   state.integerLevels = {};
   for (const r of INTEGER_REPEATABLES) state.integerLevels[r.id] = Math.max(0, Math.floor(Number(raw.integerLevels?.[r.id]) || 0));
-  // 工場の個数は買った分だけ（以前の連鎖で増えた分は数えない）
-  state.factory = FACTORY.map((_, i) => {
-    const bought = Number(raw.factory?.[i]?.bought) || 0;
-    return { count: new Big(bought, 0), bought };
-  });
+  state.factory = FACTORY.map((_, i) => ({
+    count: Big.from(raw.factory?.[i]?.count),
+    bought: Number(raw.factory?.[i]?.bought) || 0,
+  }));
   state.negEnergy = Big.from(raw.negEnergy);
   state.autoExpand = raw.autoExpand !== false;
   state.factoryBuyMode = raw.factoryBuyMode === 'max' ? 'max' : 'one';
@@ -710,7 +709,7 @@ export function resetLayer1(state) {
 export function expandGain(state) {
   if (!canExpand(state)) return ZERO;
   const lg = Math.max(0, (state.digits.log10() - EXPAND_LOG10) / EXPAND_GAIN_DIVISOR)
-    + expandNegExponent(state) * negEnergy(state).add(1).log10();
+    + expandNegExponent(state) * negEffectLog(state);
   let g = Big.fromLog10(lg).floor().max(EXPAND_MIN_GAIN);
   if (hasInt(state, 'expandBoost')) g = g.mul(EXPAND_BOOST_MULT);
   if (proven2(state, 'selfCalc')) g = g.mul(SELF_CALC_REWARD);
@@ -859,28 +858,10 @@ export function factoryMult(state) {
   return m;
 }
 
-// 工場の段 i による負のエネルギーの倍率（log10）：1 つ目で first、2 つ目以降は 1 つごとに each
-export function factoryLog(state, i) {
-  const b = state.factory[i].bought;
-  if (b <= 0) return 0;
-  return FACTORY[i].first + (b - 1) * FACTORY[i].each;
-}
-
-// 段 i が負のエネルギーを何倍にしているか（表示用）
+// 工場の段 i が毎秒生み出す量（段 0 は負のエネルギー、それ以外は段 i-1）
 export function factoryProduction(state, i) {
-  return Big.fromLog10(factoryLog(state, i));
-}
-
-// 負のエネルギー（log10）：工場の倍率をすべて掛け合わせ、強化の倍率も掛ける。工場がなければ 0
-export function negEnergyLog(state) {
-  if (!state.factory.some((f) => f.bought > 0)) return -Infinity;
-  let lg = FACTORY.reduce((acc, _, i) => acc + factoryLog(state, i), 0);
-  lg += factoryMult(state).log10();
-  return lg;
-}
-
-export function negEnergyPerSec(state) {
-  return Big.fromLog10(negEnergyLog(state));
+  const rate = i === 0 ? FACTORY_ENERGY_RATE : FACTORY_CHAIN_RATE;
+  return state.factory[i].count.mul(rate).mul(factoryMult(state));
 }
 
 // ---------- 整数の繰り返し強化 ----------
@@ -903,20 +884,33 @@ export function buyIntegerRepeatable(state, id) {
   return true;
 }
 
-// 負のエネルギー：工場の生産力（毎秒の量）そのもの。貯まらないので、放置で増えない
 export function negEnergy(state) {
-  return negEnergyPerSec(state);
+  return state.negEnergy;
 }
 
-function tickFactory() {}
+function tickFactory(state, dt) {
+  const prods = FACTORY.map((_, i) => factoryProduction(state, i));
+  if (!prods[0].isZero()) state.negEnergy = state.negEnergy.add(prods[0].mul(dt));
+  for (let i = 1; i < FACTORY.length; i++) {
+    if (prods[i].isZero()) continue;
+    state.factory[i - 1].count = state.factory[i - 1].count.add(prods[i].mul(dt));
+  }
+}
+
+// 負のエネルギーの効き目（log10）。ソフトキャップを超えた分は伸びが鈍る
+export function negEffectLog(state) {
+  const x = negEnergy(state).add(1).log10();
+  if (x <= NEG_SOFTCAP) return x;
+  return NEG_SOFTCAP + (x - NEG_SOFTCAP) ** NEG_SOFTCAP_POWER;
+}
 
 // 負のエネルギーによる倍率（log10）
 export function negCountLog(state) {
-  return NEG_COUNT_EXPONENT * negEnergy(state).add(1).log10();
+  return NEG_COUNT_EXPONENT * negEffectLog(state);
 }
 
 export function negDigitLog(state) {
-  return NEG_DIGIT_EXPONENT * negEnergy(state).add(1).log10();
+  return NEG_DIGIT_EXPONENT * negEffectLog(state);
 }
 
 // ---------- 整数の強化 ----------
