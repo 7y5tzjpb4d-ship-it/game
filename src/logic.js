@@ -702,8 +702,6 @@ export function resetLayer1(state) {
     if (proven2(state, 'blankSlate')) for (const id of BLANK_SLATE_EXTRA_UPGRADES) state.upgrades[id] = true;
   }
   state.levels = {};
-  // 負のエネルギーは拡張のたびに 0 に戻る（その周で工場が生んだ分だけが効く）
-  state.negEnergy = ZERO;
   if (!hasInt(state, 'keepProofs') || inProof2(state, 'blankSlate')) state.proofs = {};
   state.proof = null;
   newRun(state);
@@ -712,7 +710,7 @@ export function resetLayer1(state) {
 export function expandGain(state) {
   if (!canExpand(state)) return ZERO;
   const lg = Math.max(0, (state.digits.log10() - EXPAND_LOG10) / EXPAND_GAIN_DIVISOR)
-    + expandNegExponent(state) * state.negEnergy.add(1).log10();
+    + expandNegExponent(state) * negEnergy(state).add(1).log10();
   let g = Big.fromLog10(lg).floor().max(EXPAND_MIN_GAIN);
   if (hasInt(state, 'expandBoost')) g = g.mul(EXPAND_BOOST_MULT);
   if (proven2(state, 'selfCalc')) g = g.mul(SELF_CALC_REWARD);
@@ -890,18 +888,20 @@ export function buyIntegerRepeatable(state, id) {
   return true;
 }
 
-function tickFactory(state, dt) {
-  const rate = negEnergyPerSec(state);
-  if (!rate.isZero()) state.negEnergy = state.negEnergy.add(rate.mul(dt));
+// 負のエネルギー：工場の生産力（毎秒の量）そのもの。貯まらないので、放置で増えない
+export function negEnergy(state) {
+  return negEnergyPerSec(state);
 }
+
+function tickFactory() {}
 
 // 負のエネルギーによる倍率（log10）
 export function negCountLog(state) {
-  return NEG_COUNT_EXPONENT * state.negEnergy.add(1).log10();
+  return NEG_COUNT_EXPONENT * negEnergy(state).add(1).log10();
 }
 
 export function negDigitLog(state) {
-  return NEG_DIGIT_EXPONENT * state.negEnergy.add(1).log10();
+  return NEG_DIGIT_EXPONENT * negEnergy(state).add(1).log10();
 }
 
 // ---------- 整数の強化 ----------

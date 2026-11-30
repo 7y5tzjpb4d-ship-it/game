@@ -331,18 +331,16 @@ test('基礎の継承：拡張後に基本の強化を持って始まる', () =>
   assert.ok(!s.upgrades.exponent, '記数法の進化は含まない');
 });
 
-test('負の数の工場：エネルギーが貯まり、数の生産が上がる', () => {
+test('負の数の工場：買うと数の生産が上がる', () => {
   const s = newGame();
   s.integers = Big.from(100);
+  s.tiers[0] = { count: Big.from(1), bought: 1 };
+  const before = countPerSec(s).toNumber();
   assert.ok(buyFactory(s, 0));
   assert.ok(!buyFactory(s, 2), '前の段がないと買えない');
   assert.ok(factoryCost(0, 1).gt(factoryCost(0, 0)));
-  s.tiers[0] = { count: Big.from(1), bought: 1 };
-  const before = countPerSec(s).toNumber();
-  for (let k = 0; k < 100; k++) tick(s, 0.1);
-  assert.ok(s.negEnergy.gt(9));
   assert.ok(negCountLog(s) > 0);
-  assert.ok(countPerSec(s).toNumber() > before * 10);
+  assert.ok(countPerSec(s).toNumber() > before);
 });
 
 test('自動拡張', () => {
@@ -368,17 +366,16 @@ test('セーブの往復（第 2 層）', () => {
   assert.ok(t.integerUpgrades.factoryBoost);
 });
 
-test('負のエネルギーは拡張で 0 に戻り、放置で工場は増えない', () => {
+test('負のエネルギーは工場の生産力そのもので、放置で増えない', () => {
   const s = newGame();
   s.integers = Big.from(100);
   buyFactory(s, 0);
   buyFactory(s, 1);
+  const before = negCountLog(s);
+  assert.ok(before > 0);
   for (let k = 0; k < 100; k++) tick(s, 0.1);
   assert.equal(s.factory[0].count.toNumber(), 1, '連鎖で増えない');
-  assert.ok(s.negEnergy.gt(0));
-  s.digits = Big.from('2e308');
-  expand(s);
-  assert.ok(s.negEnergy.isZero());
+  assert.equal(negCountLog(s), before, '時間では増えない');
 });
 
 test('負のエネルギーの効き目を強める強化は、整数の証明が必要', () => {
@@ -389,7 +386,7 @@ test('負のエネルギーの効き目を強める強化は、整数の証明�
   assert.ok(!buyIntegerUpgrade(s, 'negGain2'), '証明 1 つが必要');
   s.proofs2.blankSlate = true;
   assert.ok(buyIntegerUpgrade(s, 'negGain2'));
-  assert.equal(expandNegExponent(s), 0.75);
+  assert.equal(expandNegExponent(s), 0.8);
 });
 
 test('工場の最大購入と繰り返し強化', () => {

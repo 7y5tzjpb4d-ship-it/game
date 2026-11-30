@@ -12,7 +12,7 @@ import {
   buyRepeatable, repeatableState, repeatableCost, level, canExpand, startProof, abandonProof,
   completeProof, proofGoalReached, proven, proofsAvailable, inProof, serialize, deserialize,
   expand, expandGain, buyFactory, factoryCost, factoryUnlocked, buyIntegerUpgrade, integerUpgradeState,
-  canReachLayer3, negCountLog, buyFactoryMax, buyIntegerRepeatable, startProof2, expandNegExponent,
+  canReachLayer3, negCountLog, buyFactoryMax, buyIntegerRepeatable, startProof2,
   abandonProof2, proven2, proven2Count, proof2GoalReached, integerRepeatableCost, intLevel, expandNegExponent,
 } from '../src/logic.js';
 import { TIERS, UPGRADES, REPEATABLES, PROOFS, PROOFS2, EXPAND_DIGITS, FACTORY, INTEGER_UPGRADES, INTEGER_REPEATABLES } from '../src/data.js';

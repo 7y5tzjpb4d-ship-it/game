@@ -229,8 +229,8 @@ export const BASIC_UPGRADES = [
 ];
 
 // 負の数の工場：整数で買う生産ライン。各段がそれぞれ「負のエネルギー」を生む（段どうしの連鎖はない）。
-// 工場の個数は買った分だけ。負のエネルギーは拡張のたびに 0 に戻り、その周の間に生んだ分だけが効く。
-// 放置で勝手に強くならず、拡張で得た整数を工場に再投資することで伸びていく
+// 負のエネルギーは貯めるものではなく、工場の生産力（毎秒の量）そのもの。買った工場と強化だけで決まり、
+// 放置で勝手に強くならない。拡張で得た整数を工場に再投資することで伸びていく
 export const FACTORY = [
   { id: 'neg1', name: '−1', baseCost: 1, growth: 1.5, rate: 1 },
   { id: 'neg10', name: '−10', baseCost: 20, growth: 1.8, rate: 20 },
@@ -252,14 +252,14 @@ export const INTEGER_UPGRADES = [
   { id: 'softcapShift', name: '限界の突破', cost: 1e4, desc: '繰り返し強化の値段が急に上がり始めるレベル +40' },
   // ここから、拡張で得られる整数への負のエネルギーの効き目を強める強化（整数の証明の数が条件）
   { id: 'negGain1', name: '負の二乗', cost: 1e4, negExponent: 0.6, desc: '拡張で得られる整数への負のエネルギーの効き目 ^0.45 → ^0.6' },
-  { id: 'negGain2', name: '負の三乗', cost: 1e15, negExponent: 0.75, proofs2: 1, desc: '負のエネルギーの効き目 ^0.6 → ^0.75' },
-  { id: 'negGain3', name: '負の累乗', cost: 1e40, negExponent: 0.9, proofs2: 2, desc: '負のエネルギーの効き目 ^0.75 → ^0.9' },
-  { id: 'negGain4', name: '負の塔', cost: 1e90, negExponent: 1.05, proofs2: 3, desc: '負のエネルギーの効き目 ^0.9 → ^1.05' },
+  { id: 'negGain2', name: '負の三乗', cost: 1e15, negExponent: 0.8, proofs2: 1, desc: '負のエネルギーの効き目 ^0.6 → ^0.8' },
+  { id: 'negGain3', name: '負の累乗', cost: 1e40, negExponent: 1, proofs2: 2, desc: '負のエネルギーの効き目 ^0.8 → ^1' },
+  { id: 'negGain4', name: '負の塔', cost: 1e90, negExponent: 1.2, proofs2: 3, desc: '負のエネルギーの効き目 ^1 → ^1.2' },
 ];
 
 // 整数で何度でも買える強化。値段は baseCost × growth^(レベル)
 export const INTEGER_REPEATABLES = [
-  { id: 'factoryDouble', name: '負の倍化', baseCost: 100, growth: 4, desc: '負の数の工場の生産 ×2' },
+  { id: 'factoryDouble', name: '負の倍化', baseCost: 100, growth: 2.2, desc: '負の数の工場の生産 ×2' },
 ];
 export const FACTORY_DOUBLE_MULT = 2;
 export const FACTORY_BOOST_MULT = 3;
