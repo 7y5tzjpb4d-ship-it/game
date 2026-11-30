@@ -195,7 +195,7 @@ function reportExpansion(r, gain) {
   probeProofs2();
   const bought = spendIntegers();
   const fac = state.factory.map((f) => f.bought).join('/');
-  console.log(`拡張 ${String(state.expansions).padStart(3)} 回目：${fmtT(total).padStart(9)}（前回から ${fmtT(total - lastExpandAt)}）整数 +${format(gain)}  所持 ${format(state.integers)}  工場 ${fac} 倍化${intLevel(state, 'factoryDouble')} 指数${expandNegExponent(state)}${bought.length ? `  強化: ${bought.join('、')}` : ''}  証明2:${proven2Count(state)}${canReachLayer3(state) ? '  ★第 3 層' : ''}`);
+  console.log(`拡張 ${String(state.expansions).padStart(3)} 回目：${fmtT(total).padStart(9)}（前回から ${fmtT(total - lastExpandAt)}）整数 +${format(gain)}  所持 ${format(state.integers)}  工場 ${fac} 倍化${intLevel(state, 'factoryDouble')} 指数${expandNegExponent(state)} E1e${state.negEnergy.log10().toFixed(0)}${bought.length ? `  強化: ${bought.join('、')}` : ''}  証明2:${proven2Count(state)}${canReachLayer3(state) ? '  ★第 3 層' : ''}`);
   lastExpandAt = total;
   tryProofs2();
 }

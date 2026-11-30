@@ -375,19 +375,19 @@ test('負のエネルギーは拡張でリセットされず、効き目には�
   expand(s);
   assert.equal(s.negEnergy.cmp('1e10'), 0, '拡張しても残る');
   close(negEffectLog(s), 10, 1e-6);
-  s.negEnergy = Big.from('1e120');
-  close(negEffectLog(s), 20 + Math.sqrt(100), 1e-6);
+  s.negEnergy = Big.from('1e130');
+  close(negEffectLog(s), 30 + 100 * 0.6, 1e-6);
 });
 
 test('負のエネルギーの効き目を強める強化は、整数の証明が必要', () => {
   const s = newGame();
   s.integers = Big.from('1e100');
   assert.ok(buyIntegerUpgrade(s, 'negGain1'));
-  assert.equal(expandNegExponent(s), 0.6);
+  assert.equal(expandNegExponent(s), 0.7);
   assert.ok(!buyIntegerUpgrade(s, 'negGain2'), '証明 1 つが必要');
   s.proofs2.blankSlate = true;
   assert.ok(buyIntegerUpgrade(s, 'negGain2'));
-  assert.equal(expandNegExponent(s), 0.8);
+  assert.equal(expandNegExponent(s), 1);
 });
 
 test('工場の最大購入と繰り返し強化', () => {

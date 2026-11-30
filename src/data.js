@@ -239,9 +239,9 @@ export const FACTORY = [
 ];
 export const FACTORY_ENERGY_RATE = 1;
 export const FACTORY_CHAIN_RATE = 0.05;
-// ソフトキャップ：負のエネルギーの桁数（log10）が NEG_SOFTCAP を超えた分は ^NEG_SOFTCAP_POWER に抑える
-export const NEG_SOFTCAP = 20;
-export const NEG_SOFTCAP_POWER = 0.5;
+// ソフトキャップ：負のエネルギーの桁数（log10）が NEG_SOFTCAP を超えた分は、効き目が NEG_SOFTCAP_SLOPE 倍になる
+export const NEG_SOFTCAP = 30;
+export const NEG_SOFTCAP_SLOPE = 0.6;
 // 負のエネルギー E の効果：数の生産 ×(1 + E)^NEG_COUNT_EXPONENT、得られる桁 ×(1 + E)^NEG_DIGIT_EXPONENT
 export const NEG_COUNT_EXPONENT = 2;
 export const NEG_DIGIT_EXPONENT = 4;
@@ -256,15 +256,15 @@ export const INTEGER_UPGRADES = [
   { id: 'expandBoost', name: '拡張の効率', cost: 1000, desc: '拡張で得られる整数 ×2' },
   { id: 'softcapShift', name: '限界の突破', cost: 1e4, desc: '繰り返し強化の値段が急に上がり始めるレベル +40' },
   // ここから、拡張で得られる整数への負のエネルギーの効き目を強める強化（整数の証明の数が条件）
-  { id: 'negGain1', name: '負の二乗', cost: 1e4, negExponent: 0.6, desc: '拡張で得られる整数への負のエネルギーの効き目 ^0.45 → ^0.6' },
-  { id: 'negGain2', name: '負の三乗', cost: 1e15, negExponent: 0.8, proofs2: 1, desc: '負のエネルギーの効き目 ^0.6 → ^0.8' },
-  { id: 'negGain3', name: '負の累乗', cost: 1e40, negExponent: 1, proofs2: 2, desc: '負のエネルギーの効き目 ^0.8 → ^1' },
-  { id: 'negGain4', name: '負の塔', cost: 1e90, negExponent: 1.2, proofs2: 3, desc: '負のエネルギーの効き目 ^1 → ^1.2' },
+  { id: 'negGain1', name: '負の二乗', cost: 1e4, negExponent: 0.7, desc: '拡張で得られる整数への負のエネルギーの効き目 ^0.45 → ^0.7' },
+  { id: 'negGain2', name: '負の三乗', cost: 1e15, negExponent: 1, proofs2: 1, desc: '負のエネルギーの効き目 ^0.7 → ^1' },
+  { id: 'negGain3', name: '負の累乗', cost: 1e40, negExponent: 1.4, proofs2: 2, desc: '負のエネルギーの効き目 ^1 → ^1.4' },
+  { id: 'negGain4', name: '負の塔', cost: 1e90, negExponent: 2, proofs2: 3, desc: '負のエネルギーの効き目 ^1.4 → ^2' },
 ];
 
 // 整数で何度でも買える強化。値段は baseCost × growth^(レベル)
 export const INTEGER_REPEATABLES = [
-  { id: 'factoryDouble', name: '負の倍化', baseCost: 100, growth: 10, desc: '負の数の工場の生産 ×2' },
+  { id: 'factoryDouble', name: '負の倍化', baseCost: 100, growth: 3, desc: '負の数の工場の生産 ×2' },
 ];
 export const FACTORY_DOUBLE_MULT = 2;
 export const FACTORY_BOOST_MULT = 3;
