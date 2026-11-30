@@ -800,7 +800,7 @@ export class UI {
       if (st !== 'locked') anyRepeatable = true;
       lvEl.textContent = `Lv ${level(s, r.id)}`;
       buy.classList.toggle('cant', st !== 'affordable');
-      buy.textContent = `${format(repeatableCost(r, level(s, r.id)))} 桁`;
+      buy.textContent = `${format(repeatableCost(r, level(s, r.id), s))} 桁`;
     });
     $('#repeatables-title').classList.toggle('hidden', !anyRepeatable);
     // 進み具合は桁数（log10）で表す
