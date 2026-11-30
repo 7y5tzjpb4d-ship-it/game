@@ -456,4 +456,19 @@ test('第 3 層は整数の証明が 4 つ必要', () => {
   assert.ok(canReachLayer3(s));
 });
 
+test('繰り返し強化：値段が所持桁を超えたら買えない（グーゴル・素朴な計算を反映）', () => {
+  const s = newGame();
+  Object.assign(s.upgrades, { divisor: true, placeValue: true, googol: true });
+  s.proofs.naive = true;
+  s.levels = { countTriple: 187, digitDouble: 163 };
+  s.digits = Big.from('2.3e168');
+  const r = REPEATABLES.find((x) => x.id === 'countTriple');
+  let n = 0;
+  while (n < 1000 && buyRepeatable(s, 'countTriple')) n++;
+  assert.ok(n < 1000, '無制限には買えない');
+  assert.ok(repeatableCost(r, level(s, 'countTriple'), s).gt(s.digits), '止まった時点で次の値段は所持桁より高い');
+  // 状態を反映した値段は、反映しない値段より安い（グーゴルで急上昇が後ろにずれるため）
+  assert.ok(repeatableCost(r, 200, s).lt(repeatableCost(r, 200, null)));
+});
+
 console.log(`\n${passed} 件成功`);

@@ -663,7 +663,8 @@ export function repeatableGrowth(state, r) {
   return proven(state, 'naive') ? NAIVE_GROWTH[r.id] ?? r.growth : r.growth;
 }
 
-export function repeatableCost(r, lv, state = null) {
+// 値段は状態（グーゴル・限界の突破・素朴な計算の定理など）で変わるので、表示でも必ず state を渡す
+export function repeatableCost(r, lv, state) {
   const growth = state ? repeatableGrowth(state, r) : r.growth;
   let cap = state && has(state, 'googol') ? REPEATABLE_SOFTCAP_LEVEL_GOOGOL : REPEATABLE_SOFTCAP_LEVEL;
   if (state && hasInt(state, 'softcapShift')) cap += SOFTCAP_SHIFT;
