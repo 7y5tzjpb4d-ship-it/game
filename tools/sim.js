@@ -19,6 +19,15 @@ import { TIERS, UPGRADES, REPEATABLES, PROOFS, PROOFS2, EXPAND_DIGITS, FACTORY, 
 import { Big, format } from '../src/big.js';
 
 const maxRuns = Number(process.argv[2] || 3000);
+
+// バランス調整用の上書き：SIM_K=0.6,0.8,1.0,1.2（負の二乗〜負の塔の指数）、SIM_DOUBLE_GROWTH=3（負の倍化の値段の上がり方）
+if (process.env.SIM_K) {
+  const ks = process.env.SIM_K.split(',').map(Number);
+  INTEGER_UPGRADES.filter((u) => u.negExponent).forEach((u, i) => { if (ks[i]) u.negExponent = ks[i]; });
+}
+if (process.env.SIM_DOUBLE_GROWTH) {
+  INTEGER_REPEATABLES.find((r) => r.id === 'factoryDouble').growth = Number(process.env.SIM_DOUBLE_GROWTH);
+}
 const verbose = process.argv.includes('-v');
 const DT = 0.5;
 const PROOF_TIMEOUT = Number(process.env.SIM_PROOF_TIMEOUT_MIN || 10) * 60;
