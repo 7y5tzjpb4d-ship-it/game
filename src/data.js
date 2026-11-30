@@ -218,7 +218,7 @@ export const EXPAND_DIGITS = '1.8e308';
 // 証明の完成状態は拡張でリセットされる（整数の強化「定理の記憶」で残せる）。
 // 得られる整数 = max(EXPAND_MIN_GAIN, 10^((log10(所持桁) − EXPAND_LOG10) / EXPAND_GAIN_DIVISOR) × (1 + 負のエネルギー)^指数)（切り捨て）
 export const EXPAND_LOG10 = Math.log10(1.8e308);
-export const EXPAND_GAIN_DIVISOR = 40;
+export const EXPAND_GAIN_DIVISOR = 200;
 export const EXPAND_MIN_GAIN = 1; // 1 回の拡張で最低これだけもらえる
 export const EXPAND_NEG_EXPONENT = 0.45;
 

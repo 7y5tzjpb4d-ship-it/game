@@ -119,6 +119,7 @@ const state = newGame();
 const targetExpansions = Number(process.env.SIM_EXPANSIONS || 1);
 let expansionsSeen = 0;
 let lastExpandAt = 0;
+// SIM_EXPAND_WAIT=秒：前回の拡張からこの秒数たつまで拡張しない（人の遊び方をまねる）
 // SIM_IDLE_AFTER=N：N 回拡張したあとは整数を一切使わず、自動拡張だけで SIM_IDLE_HOURS（初期値 8）時間放置する
 const idleAfter = Number(process.env.SIM_IDLE_AFTER || 0);
 let idleStart = null;
@@ -198,7 +199,9 @@ function tryProofs2() {
   nextProof2Try = state.expansions + 2;
   startProof2(state, p.id);
   let t = 0;
+  let bestDigits = -Infinity;
   while (t < 5 * 60 && state.proof2) {
+    bestDigits = Math.max(bestDigits, state.digits.log10());
     const mode = has(state, 'divisor') ? 'milestone' : 'max';
     for (let i = TIERS.length - 1; i >= 0; i--) buyBest(state, i, mode);
     if ((p.id === 'selfCalc' || !has(state, 'autoCarry')) && canCarry(state) && state.runTime > 30) carry(state);
@@ -208,7 +211,7 @@ function tryProofs2() {
   total += t;
   if (state.proof2) {
     abandonProof2(state);
-    console.log(`  整数の証明 断念：${p.name}（${fmtT(total)}）`);
+    console.log(`  整数の証明 断念：${p.name}（${fmtT(total)}、所持桁 1e${bestDigits.toFixed(0)} / 1e${p.goal}）`);
   } else {
     console.log(`  整数の証明 完成：${p.name}（${fmtT(total)}、挑戦 ${fmtT(t)}）`);
     nextProof2Try = state.expansions;
@@ -260,7 +263,10 @@ for (let r = 0; r < maxRuns; r++) {
     reportExpansion(r, state.lastExpandGain);
     if (state.expansions >= targetExpansions) process.exit(0);
   }
-  if (canExpand(state)) {
+  // SIM_EXPAND_WAIT=秒：人の遊び方をまねて、前回の拡張からこの秒数たつまでは拡張しない（自動拡張も切る）
+  const expandWait = Number(process.env.SIM_EXPAND_WAIT || 0);
+  if (expandWait) state.autoExpand = false;
+  if (canExpand(state) && (!expandWait || state.expansions === 0 || total - lastExpandAt >= expandWait)) {
     if (state.expansions === 0) {
       console.log(note);
       console.log(`証明にかかった時間：${JSON.stringify(Object.fromEntries(Object.entries(proofTimes).map(([k, v]) => [k, fmtT(v)])))}`);
