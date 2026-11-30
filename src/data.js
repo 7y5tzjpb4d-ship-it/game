@@ -229,13 +229,14 @@ export const BASIC_UPGRADES = [
 ];
 
 // 負の数の工場：整数で買う生産ライン。各段がそれぞれ「負のエネルギー」を生む（段どうしの連鎖はない）。
-// 負のエネルギーは貯めるものではなく、工場の生産力（毎秒の量）そのもの。買った工場と強化だけで決まり、
-// 放置で勝手に強くならない。拡張で得た整数を工場に再投資することで伸びていく
+// 負のエネルギーは貯めるものではなく、買った工場と強化だけで決まる値（工場の生産力）。
+// 工場を買うたびに掛け算で増える。放置で勝手に強くならず、拡張で得た整数を工場に再投資することで伸びていく
 export const FACTORY = [
-  { id: 'neg1', name: '−1', baseCost: 1, growth: 1.5, rate: 1 },
-  { id: 'neg10', name: '−10', baseCost: 20, growth: 1.8, rate: 20 },
-  { id: 'neg100', name: '−100', baseCost: 1000, growth: 2.2, rate: 500 },
-  { id: 'neg1000', name: '−1000', baseCost: 1e5, growth: 2.6, rate: 2e4 },
+  // first: 1 つ目を買ったときの負のエネルギーの倍率（log10）、each: 2 つ目以降 1 つごとの倍率（log10）
+  { id: 'neg1', name: '−1', baseCost: 1, growth: 1.5, first: 2, each: 0.026 },
+  { id: 'neg10', name: '−10', baseCost: 20, growth: 1.8, first: 4, each: 0.038 },
+  { id: 'neg100', name: '−100', baseCost: 1000, growth: 2.2, first: 8, each: 0.051 },
+  { id: 'neg1000', name: '−1000', baseCost: 1e5, growth: 2.6, first: 16, each: 0.062 },
 ];
 // 負のエネルギー E の効果：数の生産 ×(1 + E)^NEG_COUNT_EXPONENT、得られる桁 ×(1 + E)^NEG_DIGIT_EXPONENT
 export const NEG_COUNT_EXPONENT = 2;
@@ -245,7 +246,7 @@ export const NEG_DIGIT_EXPONENT = 4;
 export const INTEGER_UPGRADES = [
   { id: 'startBasics', name: '基礎の継承', cost: 2, desc: '拡張後、記数法の進化より前の強化 13 種を持って始まる' },
   { id: 'autoDigitUpgrades', name: '自動の公理', cost: 3, desc: '桁の強化と繰り返し強化を、自動で安い順に買う（ON/OFF 可）' },
-  { id: 'factoryBoost', name: '負の増幅', cost: 10, desc: '負の数の工場の生産 ×3' },
+  { id: 'factoryBoost', name: '負の増幅', cost: 10, desc: '負のエネルギー ×3' },
   { id: 'keepProofs', name: '定理の記憶', cost: 100, desc: '拡張しても証明の完成状態が残る' },
   { id: 'autoExpand', name: '自動拡張', cost: 25, desc: '拡張できるようになったら自動で拡張する（ON/OFF 可）' },
   { id: 'expandBoost', name: '拡張の効率', cost: 1000, desc: '拡張で得られる整数 ×2' },
@@ -259,7 +260,7 @@ export const INTEGER_UPGRADES = [
 
 // 整数で何度でも買える強化。値段は baseCost × growth^(レベル)
 export const INTEGER_REPEATABLES = [
-  { id: 'factoryDouble', name: '負の倍化', baseCost: 100, growth: 2.2, desc: '負の数の工場の生産 ×2' },
+  { id: 'factoryDouble', name: '負の倍化', baseCost: 100, growth: 4, desc: '負のエネルギー ×2' },
 ];
 export const FACTORY_DOUBLE_MULT = 2;
 export const FACTORY_BOOST_MULT = 3;
@@ -279,7 +280,7 @@ export const PROOFS2 = [
   {
     id: 'noRepeat', name: '繰り返しの禁止', goal: 290,
     rule: '繰り返し強化（三倍の数・倍の桁）が買えない',
-    reward: '負の数の工場の生産 ×100',
+    reward: '負のエネルギー ×100',
   },
   {
     id: 'halfDigits', name: '桁の目減り', goal: 350,

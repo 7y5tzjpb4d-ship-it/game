@@ -819,7 +819,7 @@ export class UI {
   renderIntegers() {
     const s = this.state;
     $('#integers').textContent = format(s.integers);
-    $('#integers-sub').innerHTML = `負のエネルギー ${format(negEnergy(s), 1)}（工場の生産力）<br>`
+    $('#integers-sub').innerHTML = `負のエネルギー ${format(negEnergy(s), 1)}<br>`
       + `→ 数の生産 ×${format(Big.fromLog10(negCountLog(s)), 1)}、得られる桁 ×${format(Big.fromLog10(negDigitLog(s)), 1)}<br>`
       + `→ 拡張で得られる整数 ×${format(Big.fromLog10(expandNegExponent(s) * negEnergy(s).add(1).log10()), 1)}（^${expandNegExponent(s)}）<br>`
       + `拡張 ${s.expansions} 回`;
@@ -844,7 +844,7 @@ export class UI {
       const f = s.factory[i];
       el.count.textContent = format(f.count.floor());
       el.bought.textContent = `購入 ${f.bought}`;
-      el.prod.textContent = `負のエネルギー +${format(factoryProduction(s, i), 1)}`;
+      el.prod.textContent = `負のエネルギー ×${format(factoryProduction(s, i), 1)}`;
       const cost = factoryCost(i, f.bought);
       el.buy.classList.remove('hidden');
       el.buy.classList.toggle('cant', s.integers.lt(cost));

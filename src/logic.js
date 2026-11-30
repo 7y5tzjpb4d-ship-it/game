@@ -859,13 +859,28 @@ export function factoryMult(state) {
   return m;
 }
 
-// 工場の段 i が毎秒生み出す負のエネルギー（段ごとに直接生む）
+// 工場の段 i による負のエネルギーの倍率（log10）：1 つ目で first、2 つ目以降は 1 つごとに each
+export function factoryLog(state, i) {
+  const b = state.factory[i].bought;
+  if (b <= 0) return 0;
+  return FACTORY[i].first + (b - 1) * FACTORY[i].each;
+}
+
+// 段 i が負のエネルギーを何倍にしているか（表示用）
 export function factoryProduction(state, i) {
-  return new Big(state.factory[i].bought * FACTORY[i].rate, 0).mul(factoryMult(state));
+  return Big.fromLog10(factoryLog(state, i));
+}
+
+// 負のエネルギー（log10）：工場の倍率をすべて掛け合わせ、強化の倍率も掛ける。工場がなければ 0
+export function negEnergyLog(state) {
+  if (!state.factory.some((f) => f.bought > 0)) return -Infinity;
+  let lg = FACTORY.reduce((acc, _, i) => acc + factoryLog(state, i), 0);
+  lg += factoryMult(state).log10();
+  return lg;
 }
 
 export function negEnergyPerSec(state) {
-  return FACTORY.reduce((acc, _, i) => acc.add(factoryProduction(state, i)), ZERO);
+  return Big.fromLog10(negEnergyLog(state));
 }
 
 // ---------- 整数の繰り返し強化 ----------
