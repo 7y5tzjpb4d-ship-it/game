@@ -383,11 +383,11 @@ test('負のエネルギーの効き目を強める強化は、整数の証明�
   const s = newGame();
   s.integers = Big.from('1e100');
   assert.ok(buyIntegerUpgrade(s, 'negGain1'));
-  assert.equal(expandNegExponent(s), 0.6);
+  assert.equal(expandNegExponent(s), 1);
   assert.ok(!buyIntegerUpgrade(s, 'negGain2'), '証明 1 つが必要');
   s.proofs2.blankSlate = true;
   assert.ok(buyIntegerUpgrade(s, 'negGain2'));
-  assert.equal(expandNegExponent(s), 0.8);
+  assert.equal(expandNegExponent(s), 1.3);
 });
 
 test('工場の最大購入と繰り返し強化', () => {
