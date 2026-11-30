@@ -12,7 +12,7 @@ import {
   PROOFS, PRIME_MULT_PROVEN, DIVISOR_EXPONENT_PROVEN, FEW_TOOLS_REWARD_MULT, NAIVE_GROWTH,
   PERFECT_MULT_PROVEN, PERFECT_QUEST_POWER, FORGET_DIGITS_BONUS, RECURRENCE_MULT,
   GOOGOL_LOG_PER_PROOF, FEW_TOOLS_LIMIT, REPEATABLE_SOFTCAP_LEVEL, REPEATABLE_SOFTCAP_LEVEL_GOOGOL, REPEATABLE_SOFTCAP_STEEPNESS,
-  EXPAND_LOG10, EXPAND_GAIN_DIVISOR, EXPAND_NEG_EXPONENT, EXPAND_MIN_GAIN, BASIC_UPGRADES, FACTORY, FACTORY_ENERGY_RATE, FACTORY_CHAIN_RATE,
+  EXPAND_LOG10, EXPAND_GAIN_DIVISOR, EXPAND_NEG_EXPONENT, EXPAND_MIN_GAIN, BASIC_UPGRADES, FACTORY,
   NEG_COUNT_EXPONENT, NEG_DIGIT_EXPONENT, INTEGER_UPGRADES, FACTORY_BOOST_MULT, EXPAND_BOOST_MULT,
   SOFTCAP_SHIFT, LAYER3_INTEGERS, INTEGER_REPEATABLES, FACTORY_DOUBLE_MULT,
   PROOFS2, SELF_CALC_REWARD, NO_REPEAT_REWARD, BLANK_SLATE_EXTRA_UPGRADES,
@@ -177,10 +177,11 @@ export function deserialize(text) {
   for (const u of INTEGER_UPGRADES) if (raw.integerUpgrades?.[u.id]) state.integerUpgrades[u.id] = true;
   state.integerLevels = {};
   for (const r of INTEGER_REPEATABLES) state.integerLevels[r.id] = Math.max(0, Math.floor(Number(raw.integerLevels?.[r.id]) || 0));
-  state.factory = FACTORY.map((_, i) => ({
-    count: Big.from(raw.factory?.[i]?.count),
-    bought: Number(raw.factory?.[i]?.bought) || 0,
-  }));
+  // 工場の個数は買った分だけ（以前の連鎖で増えた分は数えない）
+  state.factory = FACTORY.map((_, i) => {
+    const bought = Number(raw.factory?.[i]?.bought) || 0;
+    return { count: new Big(bought, 0), bought };
+  });
   state.negEnergy = Big.from(raw.negEnergy);
   state.autoExpand = raw.autoExpand !== false;
   state.factoryBuyMode = raw.factoryBuyMode === 'max' ? 'max' : 'one';
@@ -701,6 +702,8 @@ export function resetLayer1(state) {
     if (proven2(state, 'blankSlate')) for (const id of BLANK_SLATE_EXTRA_UPGRADES) state.upgrades[id] = true;
   }
   state.levels = {};
+  // 負のエネルギーは拡張のたびに 0 に戻る（その周で工場が生んだ分だけが効く）
+  state.negEnergy = ZERO;
   if (!hasInt(state, 'keepProofs') || inProof2(state, 'blankSlate')) state.proofs = {};
   state.proof = null;
   newRun(state);
@@ -713,20 +716,15 @@ export function expandGain(state) {
   let g = Big.fromLog10(lg).floor().max(EXPAND_MIN_GAIN);
   if (hasInt(state, 'expandBoost')) g = g.mul(EXPAND_BOOST_MULT);
   if (proven2(state, 'selfCalc')) g = g.mul(SELF_CALC_REWARD);
+  if (proven2(state, 'halfDigits')) g = g.mul(HALF_DIGITS_REWARD);
   return g;
 }
 
-// 拡張で得られる整数に掛かる、負のエネルギーの指数
-export function expandNegExponent() {
-  return EXPAND_NEG_EXPONENT;
-}
-
-// 利息：所持している整数が毎秒増える割合（いちばん高いものだけ有効）
-export function interestRate(state) {
-  let r = 0;
-  for (const u of INTEGER_UPGRADES) if (u.interest && hasInt(state, u.id)) r = Math.max(r, u.interest);
-  if (proven2(state, 'halfDigits')) r *= HALF_DIGITS_REWARD;
-  return r;
+// 拡張で得られる整数に掛かる、負のエネルギーの指数（強化で上がる）
+export function expandNegExponent(state) {
+  let e = EXPAND_NEG_EXPONENT;
+  for (const u of INTEGER_UPGRADES) if (u.negExponent && hasInt(state, u.id)) e = Math.max(e, u.negExponent);
+  return e;
 }
 
 export function expand(state) {
@@ -863,10 +861,13 @@ export function factoryMult(state) {
   return m;
 }
 
-// 工場の段 i が毎秒生み出す量（段 0 は負のエネルギー、それ以外は段 i-1）
+// 工場の段 i が毎秒生み出す負のエネルギー（段ごとに直接生む）
 export function factoryProduction(state, i) {
-  const rate = i === 0 ? FACTORY_ENERGY_RATE : FACTORY_CHAIN_RATE;
-  return state.factory[i].count.mul(rate).mul(factoryMult(state));
+  return new Big(state.factory[i].bought * FACTORY[i].rate, 0).mul(factoryMult(state));
+}
+
+export function negEnergyPerSec(state) {
+  return FACTORY.reduce((acc, _, i) => acc.add(factoryProduction(state, i)), ZERO);
 }
 
 // ---------- 整数の繰り返し強化 ----------
@@ -890,14 +891,8 @@ export function buyIntegerRepeatable(state, id) {
 }
 
 function tickFactory(state, dt) {
-  const r = interestRate(state);
-  if (r > 0 && state.integers.gt(0)) state.integers = state.integers.mul(Big.fromLog10(dt * Math.log10(1 + r)));
-  const prods = FACTORY.map((_, i) => factoryProduction(state, i));
-  if (!prods[0].isZero()) state.negEnergy = state.negEnergy.add(prods[0].mul(dt));
-  for (let i = 1; i < FACTORY.length; i++) {
-    if (prods[i].isZero()) continue;
-    state.factory[i - 1].count = state.factory[i - 1].count.add(prods[i].mul(dt));
-  }
+  const rate = negEnergyPerSec(state);
+  if (!rate.isZero()) state.negEnergy = state.negEnergy.add(rate.mul(dt));
 }
 
 // 負のエネルギーによる倍率（log10）

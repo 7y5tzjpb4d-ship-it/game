@@ -15,7 +15,7 @@ import {
   expand, expandGain, layer2Visible, hasInt, factoryCost, factoryUnlocked, buyFactory, factoryProduction,
   negCountLog, negDigitLog, integerUpgradeState, buyIntegerUpgrade,
   proofs2Available, proven2, proven2Count, inProof2, activeProof2, startProof2, abandonProof2,
-  intLevel, integerRepeatableCost, buyIntegerRepeatable, expandNegExponent, interestRate, buyFactoryMax,
+  intLevel, integerRepeatableCost, buyIntegerRepeatable, expandNegExponent, buyFactoryMax, negEnergyPerSec,
 } from './logic.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -821,8 +821,8 @@ export class UI {
     $('#integers').textContent = format(s.integers);
     $('#integers-sub').innerHTML = `負のエネルギー ${format(s.negEnergy, 1)}<br>`
       + `→ 数の生産 ×${format(Big.fromLog10(negCountLog(s)), 1)}、得られる桁 ×${format(Big.fromLog10(negDigitLog(s)), 1)}<br>`
-      + `→ 拡張で得られる整数 ×${format(Big.fromLog10(expandNegExponent(s) * s.negEnergy.add(1).log10()), 1)}<br>`
-      + (interestRate(s) > 0 ? `利息：所持している整数が毎秒 +${Math.round(interestRate(s) * 100)}%<br>` : '')
+      + `→ 拡張で得られる整数 ×${format(Big.fromLog10(expandNegExponent(s) * s.negEnergy.add(1).log10()), 1)}（^${expandNegExponent(s)}）<br>`
+      + `工場が毎秒 +${format(negEnergyPerSec(s), 1)} 生む（拡張のたびに 0 に戻る）<br>`
       + `拡張 ${s.expansions} 回`;
     document.querySelectorAll('[data-factorymode]').forEach((b) => b.classList.toggle('active', b.dataset.factorymode === s.factoryBuyMode));
     let shownLocked = false;
@@ -845,7 +845,7 @@ export class UI {
       const f = s.factory[i];
       el.count.textContent = format(f.count.floor());
       el.bought.textContent = `購入 ${f.bought}`;
-      el.prod.textContent = `毎秒 +${format(factoryProduction(s, i), 1)} ${i === 0 ? '負のエネルギー' : FACTORY[i - 1].name}`;
+      el.prod.textContent = `毎秒 +${format(factoryProduction(s, i), 1)} 負のエネルギー`;
       const cost = factoryCost(i, f.bought);
       el.buy.classList.remove('hidden');
       el.buy.classList.toggle('cant', s.integers.lt(cost));
