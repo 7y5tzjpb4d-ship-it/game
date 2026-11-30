@@ -229,7 +229,8 @@ export const BASIC_UPGRADES = [
 ];
 
 // 負の数の工場：整数で買う生産ライン。上の段が 1 つ下の段を、−1 は「負のエネルギー」を生む。
-// 拡張してもリセットされない
+// 工場も負のエネルギーも拡張でリセットされない。
+// 負のエネルギーの効き目にはソフトキャップがあり、一定量を超えると伸びが鈍る（強くなりすぎない補正）
 export const FACTORY = [
   { id: 'neg1', name: '−1', baseCost: 1, growth: 1.5 },
   { id: 'neg10', name: '−10', baseCost: 5, growth: 1.8 },
@@ -238,6 +239,9 @@ export const FACTORY = [
 ];
 export const FACTORY_ENERGY_RATE = 1;
 export const FACTORY_CHAIN_RATE = 0.05;
+// ソフトキャップ：負のエネルギーの桁数（log10）が NEG_SOFTCAP を超えた分は、効き目が NEG_SOFTCAP_SLOPE 倍になる
+export const NEG_SOFTCAP = 30;
+export const NEG_SOFTCAP_SLOPE = 0.6;
 // 負のエネルギー E の効果：数の生産 ×(1 + E)^NEG_COUNT_EXPONENT、得られる桁 ×(1 + E)^NEG_DIGIT_EXPONENT
 export const NEG_COUNT_EXPONENT = 2;
 export const NEG_DIGIT_EXPONENT = 4;
@@ -251,16 +255,16 @@ export const INTEGER_UPGRADES = [
   { id: 'autoExpand', name: '自動拡張', cost: 25, desc: '拡張できるようになったら自動で拡張する（ON/OFF 可）' },
   { id: 'expandBoost', name: '拡張の効率', cost: 1000, desc: '拡張で得られる整数 ×2' },
   { id: 'softcapShift', name: '限界の突破', cost: 1e4, desc: '繰り返し強化の値段が急に上がり始めるレベル +40' },
-  // ここから「利息」：所持している整数が毎秒一定の割合で増える（後半の伸びの軸）
-  { id: 'interest1', name: '利息', cost: 1e6, interest: 0.02, desc: '所持している整数が毎秒 2% 増える' },
-  { id: 'interest2', name: '複利', cost: 1e20, interest: 0.05, proofs2: 1, desc: '所持している整数が毎秒 5% 増える（利息と重ならない）' },
-  { id: 'interest3', name: '連続複利', cost: 1e60, interest: 0.1, proofs2: 2, desc: '所持している整数が毎秒 10% 増える' },
-  { id: 'interest4', name: '指数関数', cost: 1e120, interest: 0.2, proofs2: 3, desc: '所持している整数が毎秒 20% 増える' },
+  // ここから、拡張で得られる整数への負のエネルギーの効き目を強める強化（整数の証明の数が条件）
+  { id: 'negGain1', name: '負の二乗', cost: 1e4, negExponent: 1.3, desc: '拡張で得られる整数への負のエネルギーの効き目 ^0.45 → ^1.3' },
+  { id: 'negGain2', name: '負の三乗', cost: 1e15, negExponent: 1.7, proofs2: 1, desc: '負のエネルギーの効き目 ^1.3 → ^1.7' },
+  { id: 'negGain3', name: '負の累乗', cost: 1e40, negExponent: 2.1, proofs2: 2, desc: '負のエネルギーの効き目 ^1.7 → ^2.1' },
+  { id: 'negGain4', name: '負の塔', cost: 1e90, negExponent: 2.5, proofs2: 3, desc: '負のエネルギーの効き目 ^2.1 → ^2.5' },
 ];
 
 // 整数で何度でも買える強化。値段は baseCost × growth^(レベル)
 export const INTEGER_REPEATABLES = [
-  { id: 'factoryDouble', name: '負の倍化', baseCost: 100, growth: 10, desc: '負の数の工場の生産 ×2' },
+  { id: 'factoryDouble', name: '負の倍化', baseCost: 100, growth: 3, desc: '負の数の工場の生産 ×2' },
 ];
 export const FACTORY_DOUBLE_MULT = 2;
 export const FACTORY_BOOST_MULT = 3;
@@ -270,7 +274,7 @@ export const SOFTCAP_SHIFT = 40;
 // 整数の証明（第 2 層の証明）：整数タブが開くと同時に、証明タブで挑戦できる（4 つとも最初から）。
 // 開始すると第 1 層がリセットされ（整数はもらえない）、制約付きで第 1 層を遊び直す。
 // 所持している桁が 10^goal に届けば完成。定理が手に入り、通常の拡張と同じだけ整数ももらえる。
-// 目標は、上から順に 1 つずつ届くよう段階的に置いている（利息の各段階の条件にもなる）
+// 目標は、上から順に 1 つずつ届くよう段階的に置いている（負のエネルギーの効き目を強める強化の条件にもなる）
 export const PROOFS2 = [
   {
     id: 'blankSlate', name: '白紙から', goal: 185,
@@ -278,14 +282,14 @@ export const PROOFS2 = [
     reward: '基礎の継承に、指数表記〜対数も含まれる',
   },
   {
-    id: 'noRepeat', name: '繰り返しの禁止', goal: 290,
+    id: 'noRepeat', name: '繰り返しの禁止', goal: 340,
     rule: '繰り返し強化（三倍の数・倍の桁）が買えない',
     reward: '負の数の工場の生産 ×100',
   },
   {
     id: 'halfDigits', name: '桁の目減り', goal: 350,
     rule: '繰り上がりで得られる桁が大きく減る（10^x 桁 → 10^(x/2) 桁）',
-    reward: '利息の割合 ×1.5',
+    reward: '拡張で得られる整数 ×1000',
   },
   {
     id: 'selfCalc', name: '自力の計算', goal: 1200,
@@ -297,7 +301,7 @@ export const SELF_CALC_REWARD = 10;
 export const NO_REPEAT_REWARD = 100;
 export const BLANK_SLATE_EXTRA_UPGRADES = ['exponent', 'weight', 'scientific', 'power', 'logarithm'];
 export const HALF_DIGITS_POWER = 0.5;
-export const HALF_DIGITS_REWARD = 1.5;
+export const HALF_DIGITS_REWARD = 1000;
 
 // 第 3 層「有理数」への入口（未実装）：所持している整数がこの値に届き、整数の証明を 4 つ完成させる
 export const LAYER3_INTEGERS = '1e250';

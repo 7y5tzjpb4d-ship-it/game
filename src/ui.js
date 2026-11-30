@@ -2,7 +2,7 @@
 import { Big, format } from './big.js';
 import {
   TIERS, UPGRADES, REPEATABLES, PROOFS, PROOFS2, CARRY_LOG10, HCN, EXPAND_DIGITS, FEW_TOOLS_LIMIT,
-  FACTORY, INTEGER_UPGRADES, LAYER3_INTEGERS, INTEGER_REPEATABLES,
+  FACTORY, INTEGER_UPGRADES, LAYER3_INTEGERS, INTEGER_REPEATABLES, NEG_SOFTCAP,
 } from './data.js';
 import {
   tierCost, bulkCost, tierMult, tierProduction, countPerSec, isTierUnlocked, maxAffordable,
@@ -15,7 +15,7 @@ import {
   expand, expandGain, layer2Visible, hasInt, factoryCost, factoryUnlocked, buyFactory, factoryProduction,
   negCountLog, negDigitLog, integerUpgradeState, buyIntegerUpgrade,
   proofs2Available, proven2, proven2Count, inProof2, activeProof2, startProof2, abandonProof2,
-  intLevel, integerRepeatableCost, buyIntegerRepeatable, expandNegExponent, interestRate, buyFactoryMax,
+  intLevel, integerRepeatableCost, buyIntegerRepeatable, expandNegExponent, buyFactoryMax, negEnergy, negEffectLog,
 } from './logic.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -819,10 +819,10 @@ export class UI {
   renderIntegers() {
     const s = this.state;
     $('#integers').textContent = format(s.integers);
-    $('#integers-sub').innerHTML = `負のエネルギー ${format(s.negEnergy, 1)}<br>`
+    $('#integers-sub').innerHTML = `負のエネルギー ${format(negEnergy(s), 1)}<br>`
       + `→ 数の生産 ×${format(Big.fromLog10(negCountLog(s)), 1)}、得られる桁 ×${format(Big.fromLog10(negDigitLog(s)), 1)}<br>`
-      + `→ 拡張で得られる整数 ×${format(Big.fromLog10(expandNegExponent(s) * s.negEnergy.add(1).log10()), 1)}<br>`
-      + (interestRate(s) > 0 ? `利息：所持している整数が毎秒 +${Math.round(interestRate(s) * 100)}%<br>` : '')
+      + `→ 拡張で得られる整数 ×${format(Big.fromLog10(expandNegExponent(s) * negEffectLog(s)), 1)}（^${expandNegExponent(s)}）<br>`
+      + (negEnergy(s).log10() > NEG_SOFTCAP ? `（1e${NEG_SOFTCAP} を超えた分は効き目が鈍る）<br>` : '')
       + `拡張 ${s.expansions} 回`;
     document.querySelectorAll('[data-factorymode]').forEach((b) => b.classList.toggle('active', b.dataset.factorymode === s.factoryBuyMode));
     let shownLocked = false;

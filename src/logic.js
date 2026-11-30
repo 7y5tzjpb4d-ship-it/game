@@ -12,7 +12,7 @@ import {
   PROOFS, PRIME_MULT_PROVEN, DIVISOR_EXPONENT_PROVEN, FEW_TOOLS_REWARD_MULT, NAIVE_GROWTH,
   PERFECT_MULT_PROVEN, PERFECT_QUEST_POWER, FORGET_DIGITS_BONUS, RECURRENCE_MULT,
   GOOGOL_LOG_PER_PROOF, FEW_TOOLS_LIMIT, REPEATABLE_SOFTCAP_LEVEL, REPEATABLE_SOFTCAP_LEVEL_GOOGOL, REPEATABLE_SOFTCAP_STEEPNESS,
-  EXPAND_LOG10, EXPAND_GAIN_DIVISOR, EXPAND_NEG_EXPONENT, EXPAND_MIN_GAIN, BASIC_UPGRADES, FACTORY, FACTORY_ENERGY_RATE, FACTORY_CHAIN_RATE,
+  EXPAND_LOG10, EXPAND_GAIN_DIVISOR, EXPAND_NEG_EXPONENT, EXPAND_MIN_GAIN, BASIC_UPGRADES, FACTORY, FACTORY_ENERGY_RATE, FACTORY_CHAIN_RATE, NEG_SOFTCAP, NEG_SOFTCAP_SLOPE,
   NEG_COUNT_EXPONENT, NEG_DIGIT_EXPONENT, INTEGER_UPGRADES, FACTORY_BOOST_MULT, EXPAND_BOOST_MULT,
   SOFTCAP_SHIFT, LAYER3_INTEGERS, INTEGER_REPEATABLES, FACTORY_DOUBLE_MULT,
   PROOFS2, SELF_CALC_REWARD, NO_REPEAT_REWARD, BLANK_SLATE_EXTRA_UPGRADES,
@@ -709,24 +709,19 @@ export function resetLayer1(state) {
 export function expandGain(state) {
   if (!canExpand(state)) return ZERO;
   const lg = Math.max(0, (state.digits.log10() - EXPAND_LOG10) / EXPAND_GAIN_DIVISOR)
-    + expandNegExponent(state) * state.negEnergy.add(1).log10();
+    + expandNegExponent(state) * negEffectLog(state);
   let g = Big.fromLog10(lg).floor().max(EXPAND_MIN_GAIN);
   if (hasInt(state, 'expandBoost')) g = g.mul(EXPAND_BOOST_MULT);
   if (proven2(state, 'selfCalc')) g = g.mul(SELF_CALC_REWARD);
+  if (proven2(state, 'halfDigits')) g = g.mul(HALF_DIGITS_REWARD);
   return g;
 }
 
-// 拡張で得られる整数に掛かる、負のエネルギーの指数
-export function expandNegExponent() {
-  return EXPAND_NEG_EXPONENT;
-}
-
-// 利息：所持している整数が毎秒増える割合（いちばん高いものだけ有効）
-export function interestRate(state) {
-  let r = 0;
-  for (const u of INTEGER_UPGRADES) if (u.interest && hasInt(state, u.id)) r = Math.max(r, u.interest);
-  if (proven2(state, 'halfDigits')) r *= HALF_DIGITS_REWARD;
-  return r;
+// 拡張で得られる整数に掛かる、負のエネルギーの指数（強化で上がる）
+export function expandNegExponent(state) {
+  let e = EXPAND_NEG_EXPONENT;
+  for (const u of INTEGER_UPGRADES) if (u.negExponent && hasInt(state, u.id)) e = Math.max(e, u.negExponent);
+  return e;
 }
 
 export function expand(state) {
@@ -863,10 +858,12 @@ export function factoryMult(state) {
   return m;
 }
 
-// 工場の段 i が毎秒生み出す量（段 0 は負のエネルギー、それ以外は段 i-1）
+// 工場の段 i が毎秒生み出す量（段 0 は負のエネルギー、それ以外は段 i-1）。
+// 工場の倍率（負の倍化など）は、負のエネルギーを生む段 0 にだけ掛ける。
+// 全段に掛けると連鎖を通じて何重にも効き、暴走するため
 export function factoryProduction(state, i) {
-  const rate = i === 0 ? FACTORY_ENERGY_RATE : FACTORY_CHAIN_RATE;
-  return state.factory[i].count.mul(rate).mul(factoryMult(state));
+  if (i === 0) return state.factory[0].count.mul(FACTORY_ENERGY_RATE).mul(factoryMult(state));
+  return state.factory[i].count.mul(FACTORY_CHAIN_RATE);
 }
 
 // ---------- 整数の繰り返し強化 ----------
@@ -889,9 +886,11 @@ export function buyIntegerRepeatable(state, id) {
   return true;
 }
 
+export function negEnergy(state) {
+  return state.negEnergy;
+}
+
 function tickFactory(state, dt) {
-  const r = interestRate(state);
-  if (r > 0 && state.integers.gt(0)) state.integers = state.integers.mul(Big.fromLog10(dt * Math.log10(1 + r)));
   const prods = FACTORY.map((_, i) => factoryProduction(state, i));
   if (!prods[0].isZero()) state.negEnergy = state.negEnergy.add(prods[0].mul(dt));
   for (let i = 1; i < FACTORY.length; i++) {
@@ -900,13 +899,20 @@ function tickFactory(state, dt) {
   }
 }
 
+// 負のエネルギーの効き目（log10）。ソフトキャップを超えた分は伸びが鈍る
+export function negEffectLog(state) {
+  const x = negEnergy(state).add(1).log10();
+  if (x <= NEG_SOFTCAP) return x;
+  return NEG_SOFTCAP + (x - NEG_SOFTCAP) * NEG_SOFTCAP_SLOPE;
+}
+
 // 負のエネルギーによる倍率（log10）
 export function negCountLog(state) {
-  return NEG_COUNT_EXPONENT * state.negEnergy.add(1).log10();
+  return NEG_COUNT_EXPONENT * negEffectLog(state);
 }
 
 export function negDigitLog(state) {
-  return NEG_DIGIT_EXPONENT * state.negEnergy.add(1).log10();
+  return NEG_DIGIT_EXPONENT * negEffectLog(state);
 }
 
 // ---------- 整数の強化 ----------

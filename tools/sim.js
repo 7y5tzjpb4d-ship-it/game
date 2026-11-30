@@ -3,7 +3,7 @@
 // 同じ判定で繰り上がり、桁は安い強化から使う」プレイヤーを想定する。
 // 対数を取ったあとは、次の証明に挑戦する（10 分で届かなければあきらめ、
 // 通常の周を 2 回はさんで再挑戦）。
-// 拡張したあとは、整数を安い順に（整数の強化・工場）使い（利息を取ったあとは所持の 10% まで）、SIM_EXPANSIONS 回（初期値 1）拡張するまで続ける。
+// 拡張したあとは、整数を安い順に（整数の強化・工場）使い、SIM_EXPANSIONS 回（初期値 1）拡張するまで続ける。
 // 使い方: node tools/sim.js [最大繰り上がり回数] [-v]
 // 環境変数 SIM_MODE=max|milestone|prime で自動購入の買い止め方を固定できる
 // 環境変数 SIM_PROBE=1 で、対数を取った時点から各証明を 15 分ずつ試し、届いた合計の桁数を表示する
@@ -12,13 +12,22 @@ import {
   buyRepeatable, repeatableState, repeatableCost, level, canExpand, startProof, abandonProof,
   completeProof, proofGoalReached, proven, proofsAvailable, inProof, serialize, deserialize,
   expand, expandGain, buyFactory, factoryCost, factoryUnlocked, buyIntegerUpgrade, integerUpgradeState,
-  canReachLayer3, negCountLog, buyFactoryMax, interestRate, buyIntegerRepeatable, startProof2,
+  canReachLayer3, negCountLog, buyFactoryMax, buyIntegerRepeatable, startProof2,
   abandonProof2, proven2, proven2Count, proof2GoalReached, integerRepeatableCost, intLevel, expandNegExponent,
 } from '../src/logic.js';
 import { TIERS, UPGRADES, REPEATABLES, PROOFS, PROOFS2, EXPAND_DIGITS, FACTORY, INTEGER_UPGRADES, INTEGER_REPEATABLES } from '../src/data.js';
 import { Big, format } from '../src/big.js';
 
 const maxRuns = Number(process.argv[2] || 3000);
+
+// バランス調整用の上書き：SIM_K=0.6,0.8,1.0,1.2（負の二乗〜負の塔の指数）、SIM_DOUBLE_GROWTH=3（負の倍化の値段の上がり方）
+if (process.env.SIM_K) {
+  const ks = process.env.SIM_K.split(',').map(Number);
+  INTEGER_UPGRADES.filter((u) => u.negExponent).forEach((u, i) => { if (ks[i]) u.negExponent = ks[i]; });
+}
+if (process.env.SIM_DOUBLE_GROWTH) {
+  INTEGER_REPEATABLES.find((r) => r.id === 'factoryDouble').growth = Number(process.env.SIM_DOUBLE_GROWTH);
+}
 const verbose = process.argv.includes('-v');
 const DT = 0.5;
 const PROOF_TIMEOUT = Number(process.env.SIM_PROOF_TIMEOUT_MIN || 10) * 60;
@@ -110,9 +119,22 @@ const state = newGame();
 const targetExpansions = Number(process.env.SIM_EXPANSIONS || 1);
 let expansionsSeen = 0;
 let lastExpandAt = 0;
+// SIM_IDLE_AFTER=N：N 回拡張したあとは整数を一切使わず、自動拡張だけで SIM_IDLE_HOURS（初期値 8）時間放置する
+const idleAfter = Number(process.env.SIM_IDLE_AFTER || 0);
+let idleStart = null;
 // 整数を安い順に使う（整数の強化と工場）
 function spendIntegers() {
   const bought = [];
+  if (idleAfter && state.expansions >= idleAfter) {
+    if (idleStart === null) {
+      idleStart = { t: total, lg: state.integers.log10() };
+      console.log(`  ここから放置：所持 ${format(state.integers)}（${fmtT(total)}）`);
+    } else if (total - idleStart.t >= Number(process.env.SIM_IDLE_HOURS || 8) * 3600) {
+      console.log(`  放置 ${fmtT(total - idleStart.t)} 後：所持 ${format(state.integers)}（桁数 +${(state.integers.log10() - idleStart.lg).toFixed(1)}）`);
+      process.exit(0);
+    }
+    return bought;
+  }
   for (;;) {
     let best = null;
     for (const u of INTEGER_UPGRADES) {
@@ -120,19 +142,15 @@ function spendIntegers() {
     }
     for (const r of INTEGER_REPEATABLES) {
       const c = integerRepeatableCost(r, intLevel(state, r.id));
-      const budget = interestRate(state) > 0 ? state.integers.mul(0.1) : state.integers;
-      if (budget.gte(c) && (!best || c.lt(best.cost))) best = { cost: c, buy: () => buyIntegerRepeatable(state, r.id), name: null };
+      if (state.integers.gte(c) && (!best || c.lt(best.cost))) best = { cost: c, buy: () => buyIntegerRepeatable(state, r.id), name: null };
     }
     if (!best) break;
     best.buy();
     if (best.name) bought.push(best.name);
   }
-  // 残りは工場を上の段から最大まで買う。利息があるときは所持の 10% だけ使い、残りは貯めて利息で増やす
-  const keep = interestRate(state) > 0 ? state.integers.mul(0.9) : Big.from(0);
-  state.integers = state.integers.sub(keep);
+  // 残りは工場を上の段から最大まで買う
   for (let i = FACTORY.length - 1; i >= 0; i--) buyFactoryMax(state, i);
   for (let i = FACTORY.length - 1; i >= 0; i--) buyFactoryMax(state, i);
-  state.integers = state.integers.add(keep);
   return bought;
 }
 // SIM_PROBE2=1 のとき、整数が 1e6, 1e20, 1e60, 1e120 を超えた時点で、各整数の証明を 15 分遊んで
@@ -173,6 +191,7 @@ let nextProof2Try = 0;
 let proof2Turn = 0;
 function tryProofs2() {
   if (process.env.SIM_PROBE2 || state.expansions < nextProof2Try) return;
+  if (idleAfter && state.expansions >= idleAfter) return;
   // 次の証明（並び順で最初の未完成のもの）に挑戦する。目標は段階的に置いてある
   const p = PROOFS2.find((x) => !proven2(state, x.id));
   if (!p) return;
@@ -199,7 +218,7 @@ function reportExpansion(r, gain) {
   probeProofs2();
   const bought = spendIntegers();
   const fac = state.factory.map((f) => f.bought).join('/');
-  console.log(`拡張 ${String(state.expansions).padStart(3)} 回目：${fmtT(total).padStart(9)}（前回から ${fmtT(total - lastExpandAt)}）整数 +${format(gain)}  所持 ${format(state.integers)}  工場 ${fac} 倍化${intLevel(state, 'factoryDouble')}${bought.length ? `  強化: ${bought.join('、')}` : ''}  証明2:${proven2Count(state)}${canReachLayer3(state) ? '  ★第 3 層' : ''}`);
+  console.log(`拡張 ${String(state.expansions).padStart(3)} 回目：${fmtT(total).padStart(9)}（前回から ${fmtT(total - lastExpandAt)}）整数 +${format(gain)}  所持 ${format(state.integers)}  工場 ${fac} 倍化${intLevel(state, 'factoryDouble')} 指数${expandNegExponent(state)} E1e${state.negEnergy.log10().toFixed(0)}${bought.length ? `  強化: ${bought.join('、')}` : ''}  証明2:${proven2Count(state)}${canReachLayer3(state) ? '  ★第 3 層' : ''}`);
   lastExpandAt = total;
   tryProofs2();
 }

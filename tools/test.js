@@ -9,7 +9,7 @@ import {
   startProof, abandonProof, completeProof, proofGoalReached, proven, proofUnlocked, tierProduction,
   isTierUnlocked, upgradeState, provenCount,
   expand, expandGain, buyFactory, factoryCost, buyIntegerUpgrade, negCountLog, countPerSec,
-  buyFactoryMax, interestRate, buyIntegerRepeatable, intLevel,
+  buyFactoryMax, buyIntegerRepeatable, intLevel, expandNegExponent, negEffectLog,
   startProof2, abandonProof2, proven2, autoBuyAllowed, negCountLog as negLog, integerUpgradeState, canReachLayer3,
 } from '../src/logic.js';
 import { REPEATABLES, PROOFS, UPGRADES, PROOFS2, INTEGER_UPGRADES } from '../src/data.js';
@@ -331,18 +331,18 @@ test('基礎の継承：拡張後に基本の強化を持って始まる', () =>
   assert.ok(!s.upgrades.exponent, '記数法の進化は含まない');
 });
 
-test('負の数の工場：エネルギーが貯まり、数の生産が上がる', () => {
+test('負の数の工場：連鎖でエネルギーが貯まり、数の生産が上がる', () => {
   const s = newGame();
   s.integers = Big.from(100);
   assert.ok(buyFactory(s, 0));
-  assert.ok(!buyFactory(s, 2), '前の段がないと買えない');
-  assert.ok(factoryCost(0, 1).gt(factoryCost(0, 0)));
+  assert.ok(buyFactory(s, 1));
+  assert.ok(!buyFactory(s, 3), '前の段がないと買えない');
   s.tiers[0] = { count: Big.from(1), bought: 1 };
   const before = countPerSec(s).toNumber();
   for (let k = 0; k < 100; k++) tick(s, 0.1);
+  assert.ok(s.factory[0].count.gt(1), '上の段が下の段を増やす');
   assert.ok(s.negEnergy.gt(9));
-  assert.ok(negCountLog(s) > 0);
-  assert.ok(countPerSec(s).toNumber() > before * 10);
+  assert.ok(countPerSec(s).toNumber() > before);
 });
 
 test('自動拡張', () => {
@@ -368,16 +368,26 @@ test('セーブの往復（第 2 層）', () => {
   assert.ok(t.integerUpgrades.factoryBoost);
 });
 
-test('利息：所持している整数が毎秒増える（いちばん高い率だけ有効）', () => {
+test('負のエネルギーは拡張でリセットされず、効き目にはソフトキャップがある', () => {
   const s = newGame();
-  s.integers = Big.from('2e6');
-  assert.ok(buyIntegerUpgrade(s, 'interest1'));
-  assert.equal(interestRate(s), 0.02);
-  const before = s.integers.toNumber();
-  for (let k = 0; k < 10; k++) tick(s, 0.1);
-  close(s.integers.toNumber(), before * 1.02, 1e-6);
-  s.integerUpgrades.interest2 = true;
-  assert.equal(interestRate(s), 0.05);
+  s.negEnergy = Big.from('1e10');
+  s.digits = Big.from('2e308');
+  expand(s);
+  assert.equal(s.negEnergy.cmp('1e10'), 0, '拡張しても残る');
+  close(negEffectLog(s), 10, 1e-6);
+  s.negEnergy = Big.from('1e130');
+  close(negEffectLog(s), 30 + 100 * 0.6, 1e-6);
+});
+
+test('負のエネルギーの効き目を強める強化は、整数の証明が必要', () => {
+  const s = newGame();
+  s.integers = Big.from('1e100');
+  assert.ok(buyIntegerUpgrade(s, 'negGain1'));
+  assert.equal(expandNegExponent(s), 1.3);
+  assert.ok(!buyIntegerUpgrade(s, 'negGain2'), '証明 1 つが必要');
+  s.proofs2.blankSlate = true;
+  assert.ok(buyIntegerUpgrade(s, 'negGain2'));
+  assert.equal(expandNegExponent(s), 1.7);
 });
 
 test('工場の最大購入と繰り返し強化', () => {
@@ -438,13 +448,9 @@ test('繰り返しの禁止と桁の目減りの制約', () => {
   close(digitsLog(s), full / 2);
 });
 
-test('指数関数と第 3 層は整数の証明が必要', () => {
+test('第 3 層は整数の証明が 4 つ必要', () => {
   const s = newGame();
   s.integers = Big.from('1e300');
-  const ex = INTEGER_UPGRADES.find((u) => u.id === 'interest4');
-  assert.equal(integerUpgradeState(s, ex), 'locked');
-  s.proofs2 = { selfCalc: true, noRepeat: true, blankSlate: true };
-  assert.equal(integerUpgradeState(s, ex), 'affordable');
   assert.ok(!canReachLayer3(s));
   for (const p of PROOFS2) s.proofs2[p.id] = true;
   assert.ok(canReachLayer3(s));
