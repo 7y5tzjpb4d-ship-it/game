@@ -858,10 +858,12 @@ export function factoryMult(state) {
   return m;
 }
 
-// 工場の段 i が毎秒生み出す量（段 0 は負のエネルギー、それ以外は段 i-1）
+// 工場の段 i が毎秒生み出す量（段 0 は負のエネルギー、それ以外は段 i-1）。
+// 工場の倍率（負の倍化など）は、負のエネルギーを生む段 0 にだけ掛ける。
+// 全段に掛けると連鎖を通じて何重にも効き、暴走するため
 export function factoryProduction(state, i) {
-  const rate = i === 0 ? FACTORY_ENERGY_RATE : FACTORY_CHAIN_RATE;
-  return state.factory[i].count.mul(rate).mul(factoryMult(state));
+  if (i === 0) return state.factory[0].count.mul(FACTORY_ENERGY_RATE).mul(factoryMult(state));
+  return state.factory[i].count.mul(FACTORY_CHAIN_RATE);
 }
 
 // ---------- 整数の繰り返し強化 ----------
