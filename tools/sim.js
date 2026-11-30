@@ -119,9 +119,22 @@ const state = newGame();
 const targetExpansions = Number(process.env.SIM_EXPANSIONS || 1);
 let expansionsSeen = 0;
 let lastExpandAt = 0;
+// SIM_IDLE_AFTER=N：N 回拡張したあとは整数を一切使わず、自動拡張だけで SIM_IDLE_HOURS（初期値 8）時間放置する
+const idleAfter = Number(process.env.SIM_IDLE_AFTER || 0);
+let idleStart = null;
 // 整数を安い順に使う（整数の強化と工場）
 function spendIntegers() {
   const bought = [];
+  if (idleAfter && state.expansions >= idleAfter) {
+    if (idleStart === null) {
+      idleStart = { t: total, lg: state.integers.log10() };
+      console.log(`  ここから放置：所持 ${format(state.integers)}（${fmtT(total)}）`);
+    } else if (total - idleStart.t >= Number(process.env.SIM_IDLE_HOURS || 8) * 3600) {
+      console.log(`  放置 ${fmtT(total - idleStart.t)} 後：所持 ${format(state.integers)}（桁数 +${(state.integers.log10() - idleStart.lg).toFixed(1)}）`);
+      process.exit(0);
+    }
+    return bought;
+  }
   for (;;) {
     let best = null;
     for (const u of INTEGER_UPGRADES) {
@@ -178,6 +191,7 @@ let nextProof2Try = 0;
 let proof2Turn = 0;
 function tryProofs2() {
   if (process.env.SIM_PROBE2 || state.expansions < nextProof2Try) return;
+  if (idleAfter && state.expansions >= idleAfter) return;
   // 次の証明（並び順で最初の未完成のもの）に挑戦する。目標は段階的に置いてある
   const p = PROOFS2.find((x) => !proven2(state, x.id));
   if (!p) return;

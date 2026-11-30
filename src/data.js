@@ -256,10 +256,10 @@ export const INTEGER_UPGRADES = [
   { id: 'expandBoost', name: '拡張の効率', cost: 1000, desc: '拡張で得られる整数 ×2' },
   { id: 'softcapShift', name: '限界の突破', cost: 1e4, desc: '繰り返し強化の値段が急に上がり始めるレベル +40' },
   // ここから、拡張で得られる整数への負のエネルギーの効き目を強める強化（整数の証明の数が条件）
-  { id: 'negGain1', name: '負の二乗', cost: 1e4, negExponent: 0.7, desc: '拡張で得られる整数への負のエネルギーの効き目 ^0.45 → ^0.7' },
-  { id: 'negGain2', name: '負の三乗', cost: 1e15, negExponent: 1, proofs2: 1, desc: '負のエネルギーの効き目 ^0.7 → ^1' },
-  { id: 'negGain3', name: '負の累乗', cost: 1e40, negExponent: 1.4, proofs2: 2, desc: '負のエネルギーの効き目 ^1 → ^1.4' },
-  { id: 'negGain4', name: '負の塔', cost: 1e90, negExponent: 2, proofs2: 3, desc: '負のエネルギーの効き目 ^1.4 → ^2' },
+  { id: 'negGain1', name: '負の二乗', cost: 1e4, negExponent: 1.3, desc: '拡張で得られる整数への負のエネルギーの効き目 ^0.45 → ^1.3' },
+  { id: 'negGain2', name: '負の三乗', cost: 1e15, negExponent: 1.7, proofs2: 1, desc: '負のエネルギーの効き目 ^1.3 → ^1.7' },
+  { id: 'negGain3', name: '負の累乗', cost: 1e40, negExponent: 2.1, proofs2: 2, desc: '負のエネルギーの効き目 ^1.7 → ^2.1' },
+  { id: 'negGain4', name: '負の塔', cost: 1e90, negExponent: 2.5, proofs2: 3, desc: '負のエネルギーの効き目 ^2.1 → ^2.5' },
 ];
 
 // 整数で何度でも買える強化。値段は baseCost × growth^(レベル)
@@ -282,7 +282,7 @@ export const PROOFS2 = [
     reward: '基礎の継承に、指数表記〜対数も含まれる',
   },
   {
-    id: 'noRepeat', name: '繰り返しの禁止', goal: 290,
+    id: 'noRepeat', name: '繰り返しの禁止', goal: 340,
     rule: '繰り返し強化（三倍の数・倍の桁）が買えない',
     reward: '負の数の工場の生産 ×100',
   },
