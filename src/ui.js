@@ -10,7 +10,7 @@ import {
   buyByMode, canCarry, canExpand, nextPrime, digitsOnCarry, nextDigitAt, carry, digitBonus,
   upgradeState, buyUpgrade, hasAnyAuto, milestoneFactor, nextMilestone, milestonesPassed,
   divisorCount, isPrime, perfectPassed, has, autoCarryAvailable, countDigits,
-  repeatableCost, repeatableState, buyRepeatable, level, autoCarryGuardTime,
+  repeatableCost, repeatableState, buyRepeatable, repeatableMax, buyRepeatableMax, level, autoCarryGuardTime,
   proofsAvailable, proofUnlocked, proven, provenCount, activeProof, inProof, proofGoalReached,
   startProof, abandonProof, completeProof,
   expand, expandGain, layer2Visible, hasInt, factoryCost, factoryUnlocked, buyFactory, factoryProduction,
@@ -428,7 +428,9 @@ export class UI {
     $('#repeatables').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-repeatable]');
       if (!btn) return;
-      if (buyRepeatable(this.state, btn.dataset.repeatable)) {
+      const id = btn.dataset.repeatable;
+      const ok = this.state.repeatBuyMode === 'max' ? buyRepeatableMax(this.state, id) > 0 : buyRepeatable(this.state, id);
+      if (ok) {
         this.game.save();
         this.render();
       }
@@ -512,6 +514,12 @@ export class UI {
         this.game.save();
         this.render();
       }
+    });
+    document.querySelectorAll('[data-repmode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.state.repeatBuyMode = btn.dataset.repmode;
+        this.render();
+      });
     });
     document.querySelectorAll('[data-intrepmode]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -819,6 +827,7 @@ export class UI {
     const autoActive = s.auto ? s.autoMode : 'off';
     document.querySelectorAll('[data-automode]').forEach((b) => b.classList.toggle('active', b.dataset.automode === autoActive));
     this.renderAutoCarry();
+    document.querySelectorAll('[data-repmode]').forEach((b) => b.classList.toggle('active', b.dataset.repmode === s.repeatBuyMode));
     const autoCarryBtn = $('#auto-carry-toggle');
     autoCarryBtn.classList.toggle('hidden', !autoCarryAvailable(s));
     autoCarryBtn.classList.toggle('on', s.autoCarry);
@@ -1093,7 +1102,8 @@ export class UI {
       li.classList.toggle('hidden', st === 'locked');
       lvEl.textContent = `Lv ${level(s, r.id)}`;
       buy.classList.toggle('cant', st !== 'affordable');
-      buy.textContent = `${format(repeatableCost(r, level(s, r.id), s))} 桁`;
+      const m = s.repeatBuyMode === 'max' ? repeatableMax(s, r.id) : { n: 0 };
+      buy.textContent = m.n > 1 ? `+${m.n} Lv ${format(m.cost)} 桁` : `${format(repeatableCost(r, level(s, r.id), s))} 桁`;
     });
     // 進み具合は桁数（log10）で表す
     const goal = Big.from(EXPAND_DIGITS);

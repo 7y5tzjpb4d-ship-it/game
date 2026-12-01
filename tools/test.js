@@ -17,7 +17,7 @@ import { REPEATABLES, PROOFS, UPGRADES, PROOFS2, INTEGER_UPGRADES, RESEARCH, PRO
 import {
   canRationalExpand, rationalExpand, fractionGain, denominator, setAlloc, allocLog, canChangeAlloc,
   buyFracUpgrade, startResearch, researchRemaining, startProof3, abandonProof3, proven3, factoryUnlocked,
-  canReachLayer4, negEffectLog as negEff, buyIntegerRepeatableMax, buyIntegerRepeatable as buyIntRep,
+  canReachLayer4, negEffectLog as negEff, buyIntegerRepeatableMax, buyRepeatableMax, buyIntegerRepeatable as buyIntRep,
 } from '../src/logic.js';
 
 let passed = 0;
@@ -511,6 +511,26 @@ test('index.html の版番号：src のすべてのファイルが同じ版で�
   }
   versions.add(html.match(/style\.css\?v=(\w+)/)[1]);
   assert.equal(versions.size, 1, `版がそろっていない：${[...versions].join(', ')}`);
+});
+
+test('桁の繰り返し強化の最大購入は 1 個ずつ買ったのと同じ', () => {
+  for (const amount of ['50', '1e6', '1e40', '1e200']) {
+    const make = () => {
+      const g = newGame();
+      g.upgrades = { tenFingers: true, divisor: true, placeValue: true, googol: true };
+      g.digits = Big.from(amount);
+      return g;
+    };
+    for (const r of REPEATABLES) {
+      const a = make();
+      const b = make();
+      const n = buyRepeatableMax(a, r.id);
+      let k = 0;
+      while (k < 100000 && buyRepeatable(b, r.id)) k++;
+      assert.equal(n, k, `${r.id} ${amount}: ${n} vs ${k}`);
+      assert.ok(a.digits.gte(0));
+    }
+  }
 });
 
 // ---------- 第 3 層 ----------
