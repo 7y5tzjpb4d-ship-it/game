@@ -12,7 +12,12 @@ import {
   buyFactoryMax, buyIntegerRepeatable, intLevel, expandNegExponent, negEffectLog,
   startProof2, abandonProof2, proven2, autoBuyAllowed, negCountLog as negLog, integerUpgradeState, canReachLayer3,
 } from '../src/logic.js';
-import { REPEATABLES, PROOFS, UPGRADES, PROOFS2, INTEGER_UPGRADES } from '../src/data.js';
+import { REPEATABLES, PROOFS, UPGRADES, PROOFS2, INTEGER_UPGRADES, RESEARCH, PROOFS3 } from '../src/data.js';
+import {
+  canRationalExpand, rationalExpand, fractionGain, denominator, setAlloc, allocLog, canChangeAlloc,
+  buyFracUpgrade, startResearch, researchRemaining, startProof3, abandonProof3, proven3, factoryUnlocked,
+  canReachLayer4, negEffectLog as negEff,
+} from '../src/logic.js';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log(`ok  ${name}`); };
@@ -477,6 +482,145 @@ test('桁の目減りの定理でソフトキャップが緩む', () => {
   close(negEffectLog(s), 30 + 100 * 0.6, 1e-6);
   s.proofs2.halfDigits = true;
   close(negEffectLog(s), 30 + 100 * 0.8, 1e-6);
+});
+
+// ---------- 第 3 層 ----------
+
+function readyForRational() {
+  const s = newGame();
+  for (const p of PROOFS2) s.proofs2[p.id] = true;
+  s.expansions = 30;
+  s.integers = Big.from('1e300');
+  return s;
+}
+
+test('有理数の拡張：1 回目は整数 1e300 ＋ 整数の証明 4 つ、2 回目以降は整数だけ', () => {
+  const s = newGame();
+  s.integers = Big.from('1e300');
+  assert.ok(!canRationalExpand(s), '証明がないと 1 回目はできない');
+  const t = readyForRational();
+  t.factory[0] = { count: Big.from(50), bought: 50 };
+  t.digits = Big.from('1e100');
+  assert.ok(canRationalExpand(t));
+  assert.equal(rationalExpand(t).toNumber(), 1);
+  assert.equal(t.fractions.toNumber(), 1);
+  assert.equal(t.rationals, 1);
+  assert.ok(t.integers.isZero() && t.digits.isZero(), '第 1・2 層がリセットされる');
+  assert.equal(t.factory[0].bought, 0);
+  assert.equal(Object.keys(t.proofs2).length, 0, '整数の証明もリセット');
+  t.integers = Big.from('1e300');
+  assert.ok(canRationalExpand(t), '2 回目は整数だけでよい');
+});
+
+test('比の配分：分母は 3 から始まり、変えると第 3 層の周がやり直しになる', () => {
+  const s = readyForRational();
+  rationalExpand(s);
+  assert.equal(denominator(s), 3);
+  assert.deepEqual(s.alloc, [1, 1, 1]);
+  assert.ok(allocLog(s, 0) > 0);
+  s.integers = Big.from('1e50');
+  s.factory[0] = { count: Big.from(5), bought: 5 };
+  assert.ok(!setAlloc(s, [2, 1, 1]), '合計が分母と違うと変えられない');
+  assert.ok(setAlloc(s, [3, 0, 0]));
+  assert.ok(s.integers.isZero() && s.factory[0].bought === 0, '周がやり直しになる');
+  assert.equal(allocLog(s, 1), 0);
+  const one = allocLog(s, 0);
+  s.alloc = [1, 1, 1];
+  assert.ok(one < 3 * allocLog(s, 0), '集中させると効き目は鈍る');
+});
+
+test('分数の強化：分母が増え、配分に足される', () => {
+  const s = readyForRational();
+  rationalExpand(s);
+  s.fractions = Big.from(100);
+  assert.ok(!buyFracUpgrade(s, 'denom1'), '前提が必要');
+  assert.ok(buyFracUpgrade(s, 'fracDigits1'));
+  assert.ok(buyFracUpgrade(s, 'denom1'));
+  assert.equal(denominator(s), 4);
+  assert.equal(s.alloc.reduce((a, b) => a + b, 0), 4);
+});
+
+test('自動の継承と定理の継承', () => {
+  const s = readyForRational();
+  s.proofs.primeTheorem = true;
+  s.fracUpgrades = { keepAuto: true, keepTheorems: true, startIntegers: true };
+  rationalExpand(s);
+  assert.ok(s.integerUpgrades.autoExpand && s.integerUpgrades.startBasics);
+  assert.ok(s.proofs.primeTheorem, '第 1 層の証明が残る');
+  assert.equal(s.integers.cmp('1e20'), 0);
+});
+
+test('研究：1 つずつ進み、時間がたつと完成する', () => {
+  const s = readyForRational();
+  rationalExpand(s);
+  s.fractions = Big.from(100);
+  assert.ok(startResearch(s, 'basics'));
+  assert.ok(!startResearch(s, 'ratio'), '同時に 2 つは進められない');
+  const r = RESEARCH.find((x) => x.id === 'basics');
+  close(researchRemaining(s), r.hours * 3600);
+  for (let k = 0; k < r.hours * 3600 + 5; k += 10) tick(s, 10);
+  assert.ok(s.research.done.basics);
+  assert.equal(s.research.current, null);
+  assert.equal(denominator(s), 4);
+  assert.ok(startResearch(s, 'ratio'));
+});
+
+test('有理数の証明：制約が効き、目標に届くと完成して分数ももらえる', () => {
+  const s = readyForRational();
+  rationalExpand(s);
+  s.fractionsTotal = Big.from(0); // 常時ボーナスの影響を外す
+  assert.ok(startProof3(s, 'evenRatio'));
+  assert.ok(!canChangeAlloc(s), '偏りのない比では配分を変えられない');
+  abandonProof3(s);
+  assert.ok(startProof3(s, 'shortFactory'));
+  s.factory[0] = { count: Big.from(1), bought: 1 };
+  s.factory[1] = { count: Big.from(1), bought: 1 };
+  assert.ok(!factoryUnlocked(s, 2), '短い工場では −100 が使えない');
+  s.integers = Big.fromLog10(PROOFS3.find((p) => p.id === 'shortFactory').goal);
+  const before = s.fractions.toNumber();
+  for (let k = 0; k < 5; k++) tick(s, 0.1);
+  assert.ok(proven3(s, 'shortFactory'));
+  assert.ok(s.fractions.toNumber() > before);
+  assert.equal(s.proof3, null);
+});
+
+test('定理なし：第 1・2 層の証明の効果が消える', () => {
+  const s = readyForRational();
+  rationalExpand(s);
+  s.proofs.primeTheorem = true;
+  s.proofs2.halfDigits = true;
+  assert.ok(proven(s, 'primeTheorem'));
+  startProof3(s, 'noTheorem');
+  s.proofs.primeTheorem = true;
+  assert.ok(!proven(s, 'primeTheorem'));
+});
+
+test('第 4 層の入口は分数と有理数の証明 3 つ', () => {
+  const s = newGame();
+  s.fractions = Big.from('1e7');
+  assert.ok(!canReachLayer4(s));
+  for (const p of PROOFS3) s.proofs3[p.id] = true;
+  assert.ok(canReachLayer4(s));
+});
+
+test('セーブの往復（第 3 層）', () => {
+  const s = readyForRational();
+  rationalExpand(s);
+  s.fractions = Big.from(500);
+  s.fracUpgrades.fracDigits1 = true;
+  s.fracUpgrades.denom1 = true;
+  s.alloc = [2, 1, 1];
+  s.research.current = 'ratio';
+  s.research.progress = 123;
+  s.research.done.basics = true;
+  s.proofs3.evenRatio = true;
+  const t = deserialize(serialize(s));
+  assert.equal(t.fractions.toNumber(), 500);
+  assert.ok(t.fracUpgrades.denom1);
+  assert.equal(t.research.current, 'ratio');
+  assert.equal(t.research.progress, 123);
+  assert.ok(t.research.done.basics && t.proofs3.evenRatio);
+  assert.equal(t.alloc.reduce((a, b) => a + b, 0), denominator(t));
 });
 
 console.log(`\n${passed} 件成功`);
