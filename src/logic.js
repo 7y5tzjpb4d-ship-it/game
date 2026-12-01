@@ -19,7 +19,7 @@ import {
   HALF_DIGITS_POWER, HALF_DIGITS_SOFTCAP_SLOPE,
   RATIONAL_LOG10, FRACTION_GAIN_STEP, FRACTION_GAIN_POWER, FRACTION_COUNT_EXPONENT, FRACTION_NEG_BONUS, ALLOC_BASE, ALLOC_POWER,
   ALLOC_TARGETS, FRACTION_UPGRADES, KEEP_AUTO_INT_UPGRADES, START_INTEGERS, FRAC_DIGITS1_POWER, FRAC_DIGITS2_POWER,
-  FRAC_NEG1_BONUS, SOFTCAP_UP_START, FRAC_GAIN1_POWER, FRAC_GAIN2_POWER, FRACTION_SELF_EXPONENT, RESEARCH, RATIO_RESEARCH_MULT, REDUCE_POWER,
+  FRAC_NEG1_BONUS, SOFTCAP_UP_START, FRAC_GAIN1_POWER, FRAC_GAIN2_POWER, FRACTION_SELF_BASE, FRACTION_SELF_PER_RUN, RESEARCH, RATIO_RESEARCH_MULT, REDUCE_POWER,
   COMMON_MULT, CONTINUED_MULT, REPEATING_POWER, PROOFS3, SHORT_FACTORY_LIMIT, SHORT_FACTORY_REWARD, NO_THEOREM_POWER,
   LAYER4_FRACTIONS,
 } from './data.js';
@@ -1125,8 +1125,13 @@ export function fractionGain(state, force = false) {
   // 整数の桁数が 1e300 を超えた分に対して多項式で増え、累計の分数に比例して増える
   const over = Math.max(0, state.integers.log10() - RATIONAL_LOG10);
   let lg = fractionPower(state) * Math.log10(1 + over / FRACTION_GAIN_STEP);
-  lg += FRACTION_SELF_EXPONENT * state.fractionsTotal.add(1).log10();
+  lg += fractionSelfExponent(state) * state.fractionsTotal.add(1).log10();
   return Big.fromLog10(lg).floor().max(1);
+}
+
+// 累計の分数の効き目（指数）。有理数の拡張を重ねるほど強くなる
+export function fractionSelfExponent(state) {
+  return Math.min(1, FRACTION_SELF_BASE + FRACTION_SELF_PER_RUN * state.rationals);
 }
 
 // 得られる分数の指数

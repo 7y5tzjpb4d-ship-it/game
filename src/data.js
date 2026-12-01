@@ -310,13 +310,15 @@ export const LAYER3_INTEGERS = '1e300';
 
 // 有理数の拡張：整数 1e300 ＋ 整数の証明 4 つ（2 回目以降は整数 1e300 だけ）で実行でき、
 // 第 1 層と第 2 層の進行をリセットして「分数」を得る。
-// 得られる分数 = (1 + (log10(整数) − 300) / FRACTION_GAIN_STEP)^指数 × (1 + 累計の分数)^FRACTION_SELF_EXPONENT（切り捨て、最低 1）
+// 得られる分数 = (1 + (log10(整数) − 300) / FRACTION_GAIN_STEP)^指数 × (1 + 累計の分数)^自己指数（切り捨て、最低 1）
 // 指数ははじめ FRACTION_GAIN_POWER で、分数の強化・研究・証明・第 3 層への配分で増える。
 // 累計の分数に比例して増えるので、分数は周を重ねるたびに掛け算で育つ（最初は数十、最後は 1e500）
 export const RATIONAL_LOG10 = 300;
 export const FRACTION_GAIN_STEP = 100;
-export const FRACTION_GAIN_POWER = 3;
-export const FRACTION_SELF_EXPONENT = 1;
+export const FRACTION_GAIN_POWER = 1.5;
+// 累計の分数の効き目（指数）。はじめは弱く、有理数の拡張 1 回ごとに強くなる（上限 1）
+export const FRACTION_SELF_BASE = 0.3;
+export const FRACTION_SELF_PER_RUN = 0.05;
 // 累計の分数による常時ボーナス：数の生産 ×(1 + 累計)^FRACTION_COUNT_EXPONENT、
 // 負のエネルギーの効き目 + log10(1 + 累計) × FRACTION_NEG_BONUS
 export const FRACTION_COUNT_EXPONENT = 0.04;
@@ -329,36 +331,36 @@ export const ALLOC_TARGETS = [
   { id: 'layer1', name: '第 1 層', effect: '拡張で得られる整数が増える', coef: 5 },
   { id: 'layer2', name: '第 2 層', effect: '負のエネルギーの効き目が上がる', coef: 1.5 },
   // 第 3 層だけは、得られる分数の「指数」に足す
-  { id: 'layer3', name: '第 3 層', effect: '得られる分数の指数が上がる', coef: 1.5 },
+  { id: 'layer3', name: '第 3 層', effect: '得られる分数の指数が上がる', coef: 0.5 },
 ];
 
 // 得られる分数の指数に足す量
-export const FRAC_GAIN1_POWER = 2;
-export const FRAC_GAIN2_POWER = 8;
-export const REDUCE_POWER = 4;
-export const REPEATING_POWER = 16;
-export const NO_THEOREM_POWER = 10;
+export const FRAC_GAIN1_POWER = 0.5;
+export const FRAC_GAIN2_POWER = 12;
+export const REDUCE_POWER = 2;
+export const REPEATING_POWER = 30;
+export const NO_THEOREM_POWER = 15;
 
 // 分数で買う強化（4 系統の系統図）。値段は周を重ねるごとに順に手が届くように並べている
 export const FRACTION_UPGRADES = [
   // 便利機能
   { id: 'keepAuto', branch: 'auto', name: '自動の継承', cost: 1, requires: [], desc: '有理数の拡張後も、基礎の継承・自動の公理・負の増幅・自動拡張を持って始まる' },
   { id: 'keepTheorems', branch: 'auto', name: '定理の継承', cost: 2, requires: ['keepAuto'], desc: '有理数の拡張後も、第 1 層の証明と「定理の記憶」を持って始まる' },
-  { id: 'startIntegers', branch: 'auto', name: '整数の蓄え', cost: 30, requires: ['keepTheorems'], desc: '有理数の拡張後、整数 1e20 を持って始まる' },
-  { id: 'autoFactory', branch: 'auto', name: '工場の自動化', cost: 1e4, requires: ['startIntegers'], desc: '工場と負の倍化を自動で買う（ON/OFF 可）' },
-  { id: 'keepProofs2', branch: 'auto', name: '整数の定理の継承', cost: 1e12, requires: ['autoFactory'], desc: '有理数の拡張後も、整数の証明の完成状態が残る' },
+  { id: 'startIntegers', branch: 'auto', name: '整数の蓄え', cost: 10, requires: ['keepTheorems'], desc: '有理数の拡張後、整数 1e20 を持って始まる' },
+  { id: 'autoFactory', branch: 'auto', name: '工場の自動化', cost: 300, requires: ['startIntegers'], desc: '工場と負の倍化を自動で買う（ON/OFF 可）' },
+  { id: 'keepProofs2', branch: 'auto', name: '整数の定理の継承', cost: 1e4, requires: ['autoFactory'], desc: '有理数の拡張後も、整数の証明の完成状態が残る' },
   // 第 1 層
   { id: 'fracDigits1', branch: 'layer1', name: '分数の桁', cost: 3, requires: [], desc: '繰り上がりで得られる桁の指数部分 ×1.05' },
-  { id: 'denom1', branch: 'layer1', name: '分母を増やす Ⅰ', cost: 1e4, requires: ['fracDigits1'], desc: '分母 +1' },
-  { id: 'fracDigits2', branch: 'layer1', name: '既約の桁', cost: 1e20, requires: ['denom1'], desc: '繰り上がりで得られる桁の指数部分 ×1.1（分数の桁と重なる）' },
+  { id: 'denom1', branch: 'layer1', name: '分母を増やす Ⅰ', cost: 1000, requires: ['fracDigits1'], desc: '分母 +1' },
+  { id: 'fracDigits2', branch: 'layer1', name: '既約の桁', cost: 1e7, requires: ['denom1'], desc: '繰り上がりで得られる桁の指数部分 ×1.1（分数の桁と重なる）' },
   // 第 2 層
-  { id: 'fracNeg1', branch: 'layer2', name: '負の分数', cost: 10, requires: [], desc: '負のエネルギーの効き目 +4 桁（×1e4）' },
-  { id: 'denom2', branch: 'layer2', name: '分母を増やす Ⅱ', cost: 1e10, requires: ['fracNeg1'], desc: '分母 +1' },
-  { id: 'softcapUp', branch: 'layer2', name: '緩やかな上限', cost: 1e50, requires: ['denom2'], desc: '負のエネルギーのソフトキャップが 1e30 から 1e60 になる' },
+  { id: 'fracNeg1', branch: 'layer2', name: '負の分数', cost: 5, requires: [], desc: '負のエネルギーの効き目 +4 桁（×1e4）' },
+  { id: 'denom2', branch: 'layer2', name: '分母を増やす Ⅱ', cost: 1e5, requires: ['fracNeg1'], desc: '分母 +1' },
+  { id: 'softcapUp', branch: 'layer2', name: '緩やかな上限', cost: 1e12, requires: ['denom2'], desc: '負のエネルギーのソフトキャップが 1e30 から 1e60 になる' },
   // 第 3 層
-  { id: 'fracGain1', branch: 'layer3', name: '分数の倍化', cost: 100, requires: [], desc: '得られる分数の指数 +2' },
-  { id: 'denom3', branch: 'layer3', name: '分母を増やす Ⅲ', cost: 1e25, requires: ['fracGain1'], desc: '分母 +1' },
-  { id: 'fracGain2', branch: 'layer3', name: '分数の累乗', cost: 1e60, requires: ['denom3'], desc: '得られる分数の指数 +8' },
+  { id: 'fracGain1', branch: 'layer3', name: '分数の倍化', cost: 30, requires: [], desc: '得られる分数の指数 +0.5' },
+  { id: 'denom3', branch: 'layer3', name: '分母を増やす Ⅲ', cost: 1e8, requires: ['fracGain1'], desc: '分母 +1' },
+  { id: 'fracGain2', branch: 'layer3', name: '分数の累乗', cost: 1e15, requires: ['denom3'], desc: '得られる分数の指数 +12' },
 ];
 export const FRACTION_BRANCHES = [
   { id: 'auto', name: '便利機能' },
@@ -376,13 +378,13 @@ export const SOFTCAP_UP_START = 60;
 // 研究：分数を払って始め、時間がたつと完成する永続強化。同時に進められるのは 1 つ
 export const RESEARCH = [
   { id: 'basics', name: '分数の基礎', cost: 5, hours: 0.25, desc: '分母 +1' },
-  { id: 'ratio', name: '比の理論', cost: 1e5, hours: 0.67, desc: '比の配分の効き目 ×1.2' },
-  { id: 'reduce', name: '約分', cost: 1e15, hours: 1, desc: '得られる分数の指数 +4' },
-  { id: 'common', name: '通分', cost: 1e35, hours: 1.5, desc: '第 1 層への配分の効き目 ×1.5' },
-  { id: 'irreducible', name: '既約分数', cost: 1e70, hours: 2, desc: '分母 +1' },
-  { id: 'continued', name: '連分数', cost: 1e110, hours: 3, desc: '第 2 層への配分の効き目 ×1.5' },
-  { id: 'dense', name: '稠密性', cost: 1e160, hours: 4, desc: '分母 +2' },
-  { id: 'repeating', name: '循環小数', cost: 1e220, hours: 4, desc: '得られる分数の指数 +16' },
+  { id: 'ratio', name: '比の理論', cost: 300, hours: 0.67, desc: '比の配分の効き目 ×1.2' },
+  { id: 'reduce', name: '約分', cost: 1e5, hours: 1, desc: '得られる分数の指数 +2' },
+  { id: 'common', name: '通分', cost: 1e8, hours: 1.5, desc: '第 1 層への配分の効き目 ×1.5' },
+  { id: 'irreducible', name: '既約分数', cost: 1e12, hours: 2, desc: '分母 +1' },
+  { id: 'continued', name: '連分数', cost: 1e20, hours: 3, desc: '第 2 層への配分の効き目 ×1.5' },
+  { id: 'dense', name: '稠密性', cost: 1e35, hours: 4, desc: '分母 +2' },
+  { id: 'repeating', name: '循環小数', cost: 1e60, hours: 4, desc: '得られる分数の指数 +30' },
 ];
 export const RATIO_RESEARCH_MULT = 1.2;
 export const COMMON_MULT = 1.5;
@@ -404,7 +406,7 @@ export const PROOFS3 = [
   {
     id: 'noTheorem', name: '定理なし', goal: 336,
     rule: '第 1 層と第 2 層の証明の定理が効かない',
-    reward: '得られる分数の指数 +10、分母 +1',
+    reward: '得られる分数の指数 +15、分母 +1',
   },
 ];
 export const SHORT_FACTORY_LIMIT = 2;
