@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 // 数値処理とゲームロジックの簡単なテスト。使い方: node tools/test.js
 import assert from 'node:assert/strict';
 import { Big, format } from '../src/big.js';
@@ -496,6 +497,20 @@ test('整数の繰り返し強化の最大購入は 1 個ずつ買ったのと�
     assert.equal(n, k, `${amount}: ${n} vs ${k}`);
     assert.ok(a.integers.gte(0));
   }
+});
+
+test('index.html の版番号：src のすべてのファイルが同じ版で読み込まれる', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  const files = readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.endsWith('.js'));
+  const versions = new Set();
+  for (const f of files) {
+    const target = map[`./src/${f}`];
+    assert.ok(target, `importmap に ./src/${f} がない`);
+    versions.add(target.split('?v=')[1]);
+  }
+  versions.add(html.match(/style\.css\?v=(\w+)/)[1]);
+  assert.equal(versions.size, 1, `版がそろっていない：${[...versions].join(', ')}`);
 });
 
 // ---------- 第 3 層 ----------

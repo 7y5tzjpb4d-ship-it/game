@@ -56,6 +56,9 @@ export class UI {
     this.buildResearch();
     this.buildFracTree();
     this.allocDraft = null;
+    // サブメニューの選択と、タブ・サブメニューごとのスクロール位置
+    this.subTab = {};
+    this.scrollPos = {};
     this.bindEvents();
   }
 
@@ -640,6 +643,12 @@ export class UI {
     document.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => this.showTab(btn.dataset.tab));
     });
+    document.querySelectorAll('[data-subtabs]').forEach((nav) => {
+      nav.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-sub]');
+        if (btn) this.showSub(nav.dataset.subtabs, btn.dataset.sub);
+      });
+    });
 
     $('#save-now').addEventListener('click', () => {
       this.game.save();
@@ -698,11 +707,68 @@ export class UI {
     return !!s.seenTabs[name];
   }
 
-  showTab(name) {
-    document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-    document.querySelectorAll('[data-panel]').forEach((p) => p.classList.toggle('active', p.dataset.panel === name));
-    $('#main').scrollTop = 0;
+  // 今見ている場所（タブとサブメニュー）。スクロール位置を覚えるときの鍵
+  viewKey() {
+    const tab = document.querySelector('[data-tab].active')?.dataset.tab;
+    return `${tab}:${this.subTab[tab] ?? ''}`;
+  }
+
+  // 切り替える前のスクロール位置を覚え、切り替えた先の位置に戻す
+  switchView(change) {
+    const main = $('#main');
+    this.scrollPos[this.viewKey()] = main.scrollTop;
+    change();
     this.render();
+    main.scrollTop = this.scrollPos[this.viewKey()] ?? 0;
+  }
+
+  showTab(name) {
+    this.switchView(() => {
+      document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+      document.querySelectorAll('[data-panel]').forEach((p) => p.classList.toggle('active', p.dataset.panel === name));
+    });
+  }
+
+  showSub(tab, sub) {
+    this.switchView(() => {
+      this.subTab[tab] = sub;
+    });
+  }
+
+  // サブメニューを出すかどうか（まだ開いていないものは隠す）
+  subVisible(tab, sub) {
+    const s = this.state;
+    if (tab === 'digits' && sub === 'rep') return REPEATABLES.some((r) => repeatableState(s, r) !== 'locked');
+    if (tab === 'proofs' && sub === 'p1') return true;
+    if (tab === 'proofs' && sub === 'p2') return proofs2Available(s) || s.rationals > 0;
+    if (tab === 'proofs' && sub === 'p3') return proofs3Available(s);
+    return true;
+  }
+
+  // サブメニューの表示。「次の層へ」は拡張できるときに印を付ける
+  renderSubtabs() {
+    const s = this.state;
+    const ready = {
+      digits: canExpand(s) && !s.proof && !s.proof2,
+      integers: canRationalExpand(s),
+      fractions: false,
+    };
+    document.querySelectorAll('[data-subtabs]').forEach((nav) => {
+      const tab = nav.dataset.subtabs;
+      const buttons = [...nav.querySelectorAll('[data-sub]')];
+      const visible = buttons.filter((b) => this.subVisible(tab, b.dataset.sub));
+      if (!visible.some((b) => b.dataset.sub === this.subTab[tab])) this.subTab[tab] = visible[0]?.dataset.sub;
+      // 1 つしかなければサブメニュー自体を隠す
+      nav.classList.toggle('hidden', visible.length <= 1);
+      buttons.forEach((b) => {
+        b.classList.toggle('hidden', !visible.includes(b));
+        b.classList.toggle('active', b.dataset.sub === this.subTab[tab]);
+        b.classList.toggle('ready', b.dataset.sub === 'next' && !!ready[tab]);
+      });
+      document.querySelectorAll(`[data-sub-panel^="${tab}:"]`).forEach((p) => {
+        p.classList.toggle('hidden', p.dataset.subPanel !== `${tab}:${this.subTab[tab]}`);
+      });
+    });
   }
 
   toast(text, ms = 2500) {
@@ -730,6 +796,7 @@ export class UI {
   render() {
     const s = this.state;
     this.applyTheme();
+    this.renderSubtabs();
     $('#count').textContent = format(s.count.floor());
     $('#rate').textContent = `+${format(countPerSec(s), 1)} /秒`;
 
@@ -838,7 +905,6 @@ export class UI {
   renderProofs() {
     const s = this.state;
     const show3 = proofs3Available(s);
-    $('#proofs3-section').classList.toggle('hidden', !show3);
     if (show3) {
       this.proof3Els.forEach(({ li, status, btn, p }) => {
         const done = proven3(s, p.id);
@@ -849,16 +915,15 @@ export class UI {
         btn.classList.toggle('hidden', done || active || !!s.proof3 || !!s.proof2 || !!s.proof);
       });
     }
-    const show2 = proofs2Available(s);
-    $('#proofs2-section').classList.toggle('hidden', !show2);
-    if (show2) {
+    const can2 = proofs2Available(s);
+    if (can2 || s.rationals > 0) {
       this.proof2Els.forEach(({ li, status, btn, p }) => {
         const done = !!s.proofs2[p.id];
         const active = inProof2(s, p.id);
         li.classList.toggle('proven', done);
         li.classList.toggle('active', active);
-        status.textContent = done ? '完成' : active ? '挑戦中' : '挑戦できる';
-        btn.classList.toggle('hidden', done || active || !!s.proof2 || !!s.proof);
+        status.textContent = done ? '完成' : active ? '挑戦中' : can2 ? '挑戦できる' : '整数へ拡張すると挑戦できる';
+        btn.classList.toggle('hidden', done || active || !can2 || !!s.proof2 || !!s.proof);
       });
     }
     this.proofEls.forEach(({ li, status, btn, p }) => {
@@ -1019,16 +1084,13 @@ export class UI {
       buy.classList.toggle('cant', st === 'expensive' || st === 'locked');
       buy.textContent = st === 'owned' ? '取得済み' : `${format(u.cost)} 桁`;
     });
-    let anyRepeatable = false;
     this.repeatableEls.forEach(({ li, buy, level: lvEl, r }) => {
       const st = repeatableState(s, r);
       li.classList.toggle('hidden', st === 'locked');
-      if (st !== 'locked') anyRepeatable = true;
       lvEl.textContent = `Lv ${level(s, r.id)}`;
       buy.classList.toggle('cant', st !== 'affordable');
       buy.textContent = `${format(repeatableCost(r, level(s, r.id), s))} 桁`;
     });
-    $('#repeatables-title').classList.toggle('hidden', !anyRepeatable);
     // 進み具合は桁数（log10）で表す
     const goal = Big.from(EXPAND_DIGITS);
     const pct = Math.min(100, Math.max(0, s.digits.log10() / goal.log10()) * 100);
