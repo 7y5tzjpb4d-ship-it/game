@@ -318,7 +318,7 @@ export const FRACTION_GAIN_STEP = 100;
 export const FRACTION_GAIN_POWER = 1.5;
 // 累計の分数の効き目（指数）。はじめは弱く、有理数の拡張 1 回ごとに強くなる（上限 1）
 export const FRACTION_SELF_BASE = 0.3;
-export const FRACTION_SELF_PER_RUN = 0.05;
+export const FRACTION_SELF_PER_RUN = 0.0075;
 // 累計の分数による常時ボーナス：数の生産 ×(1 + 累計)^FRACTION_COUNT_EXPONENT、
 // 負のエネルギーの効き目 + log10(1 + 累計) × FRACTION_NEG_BONUS
 export const FRACTION_COUNT_EXPONENT = 0.04;
@@ -347,8 +347,9 @@ export const FRACTION_UPGRADES = [
   { id: 'keepAuto', branch: 'auto', name: '自動の継承', cost: 1, requires: [], desc: '有理数の拡張後も、基礎の継承・自動の公理・負の増幅・自動拡張を持って始まる' },
   { id: 'keepTheorems', branch: 'auto', name: '定理の継承', cost: 2, requires: ['keepAuto'], desc: '有理数の拡張後も、第 1 層の証明と「定理の記憶」を持って始まる' },
   { id: 'startIntegers', branch: 'auto', name: '整数の蓄え', cost: 10, requires: ['keepTheorems'], desc: '有理数の拡張後、整数 1e20 を持って始まる' },
-  { id: 'autoFactory', branch: 'auto', name: '工場の自動化', cost: 300, requires: ['startIntegers'], desc: '工場と負の倍化を自動で買う（ON/OFF 可）' },
-  { id: 'keepProofs2', branch: 'auto', name: '整数の定理の継承', cost: 1e4, requires: ['autoFactory'], desc: '有理数の拡張後も、整数の証明の完成状態が残る' },
+  { id: 'autoFactory', branch: 'auto', name: '工場の自動化', cost: 300, requires: ['startIntegers'], desc: '負の数の工場を自動で買う（ON/OFF 可）' },
+  { id: 'autoIntUpgrades', branch: 'auto', name: '整数の強化の自動化', cost: 1000, requires: ['autoFactory'], desc: '整数の強化と整数の繰り返し強化を、自動で安い順に買う（ON/OFF 可）' },
+  { id: 'keepProofs2', branch: 'auto', name: '整数の定理の継承', cost: 1e4, requires: ['autoIntUpgrades'], desc: '有理数の拡張後も、整数の証明の完成状態が残る' },
   // 第 1 層
   { id: 'fracDigits1', branch: 'layer1', name: '分数の桁', cost: 3, requires: [], desc: '繰り上がりで得られる桁の指数部分 ×1.05' },
   { id: 'denom1', branch: 'layer1', name: '分母を増やす Ⅰ', cost: 1000, requires: ['fracDigits1'], desc: '分母 +1' },
@@ -375,16 +376,17 @@ export const FRAC_DIGITS2_POWER = 1.1;
 export const FRAC_NEG1_BONUS = 4;
 export const SOFTCAP_UP_START = 60;
 
-// 研究：分数を払って始め、時間がたつと完成する永続強化。同時に進められるのは 1 つ
+// 研究：分数を払って始め、時間がたつと完成する永続強化。同時に進められるのは 1 つ。
+// 後半の研究は、有理数の証明（proof3）を完成させると始められる
 export const RESEARCH = [
-  { id: 'basics', name: '分数の基礎', cost: 5, hours: 0.25, desc: '分母 +1' },
-  { id: 'ratio', name: '比の理論', cost: 300, hours: 0.67, desc: '比の配分の効き目 ×1.2' },
-  { id: 'reduce', name: '約分', cost: 1e5, hours: 1, desc: '得られる分数の指数 +2' },
-  { id: 'common', name: '通分', cost: 1e8, hours: 1.5, desc: '第 1 層への配分の効き目 ×1.5' },
-  { id: 'irreducible', name: '既約分数', cost: 1e12, hours: 2, desc: '分母 +1' },
-  { id: 'continued', name: '連分数', cost: 1e20, hours: 3, desc: '第 2 層への配分の効き目 ×1.5' },
-  { id: 'dense', name: '稠密性', cost: 1e35, hours: 4, desc: '分母 +2' },
-  { id: 'repeating', name: '循環小数', cost: 1e60, hours: 4, desc: '得られる分数の指数 +30' },
+  { id: 'basics', name: '分数の基礎', cost: 5, hours: 10 / 60, desc: '分母 +1' },
+  { id: 'ratio', name: '比の理論', cost: 300, hours: 15 / 60, desc: '比の配分の効き目 ×1.2' },
+  { id: 'reduce', name: '約分', cost: 2e4, hours: 20 / 60, desc: '得られる分数の指数 +2' },
+  { id: 'common', name: '通分', cost: 1e6, hours: 0.5, desc: '第 1 層への配分の効き目 ×1.5' },
+  { id: 'irreducible', name: '既約分数', cost: 1e12, hours: 40 / 60, desc: '分母 +1' },
+  { id: 'continued', name: '連分数', cost: 1e20, hours: 1, proof3: 'evenRatio', desc: '第 2 層への配分の効き目 ×1.5' },
+  { id: 'dense', name: '稠密性', cost: 1e35, hours: 1.25, proof3: 'shortFactory', desc: '分母 +2' },
+  { id: 'repeating', name: '循環小数', cost: 1e60, hours: 1.5, proof3: 'noTheorem', desc: '得られる分数の指数 +30' },
 ];
 export const RATIO_RESEARCH_MULT = 1.2;
 export const COMMON_MULT = 1.5;
@@ -394,17 +396,17 @@ export const CONTINUED_MULT = 1.5;
 // 所持している整数が 10^goal に届くと完成し、定理が手に入り、通常の有理数の拡張と同じだけ分数ももらえる
 export const PROOFS3 = [
   {
-    id: 'evenRatio', name: '偏りのない比', goal: 1900,
+    id: 'evenRatio', name: '偏りのない比', goal: 1880,
     rule: '配分は 3 か所に均等（差は 1 まで）で、変えられない',
     reward: '分母 +1',
   },
   {
-    id: 'shortFactory', name: '短い工場', goal: 1950,
+    id: 'shortFactory', name: '短い工場', goal: 2150,
     rule: '負の数の工場は −1 と −10 しか使えない',
     reward: '第 2 層への配分の効き目 ×1.5',
   },
   {
-    id: 'noTheorem', name: '定理なし', goal: 336,
+    id: 'noTheorem', name: '定理なし', goal: 411,
     rule: '第 1 層と第 2 層の証明の定理が効かない',
     reward: '得られる分数の指数 +15、分母 +1',
   },

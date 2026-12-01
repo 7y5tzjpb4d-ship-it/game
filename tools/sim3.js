@@ -39,10 +39,10 @@ const fmtT = (s) => {
 };
 
 // 割合に沿って分母を割り振る（端数は大きい順）
-function targetAlloc() {
+function targetAlloc(w = weights) {
   const d = denominator(state);
-  const sum = weights.reduce((a, b) => a + b, 0);
-  const raw = weights.map((w) => (w / sum) * d);
+  const sum = w.reduce((a, b) => a + b, 0);
+  const raw = w.map((x) => (x / sum) * d);
   const a = raw.map(Math.floor);
   const order = raw.map((x, i) => [x - Math.floor(x), i]).sort((x, y) => y[0] - x[0]);
   for (let k = 0; a.reduce((x, y) => x + y, 0) < d; k++) a[order[k % 3][1]] += 1;
@@ -161,6 +161,8 @@ let runPeak = 0; // 前の周で届いた整数の桁数
 let lastRationalAt = 0;
 let rationalRuns = 0;
 const proof3Tried = {};
+const probed = {};
+let reported1e500 = false;
 for (;;) {
   if (total > MAX_HOURS * 3600) {
     console.log(`\n打ち切り（${fmtT(total)}）分数 ${format(state.fractions)}、有理数の証明 ${proven3Count(state)}`);
@@ -169,17 +171,46 @@ for (;;) {
   // 有理数の証明に挑戦するか（前の周の到達が目標 +15 桁以上、挑戦は 1 つにつき 3 回まで）
   let attempt = null;
   if (state.rationals > 0) {
-    // 証明は並び順に 1 つずつ挑戦する（前の周で届いた整数が目標を超えていて、前回あきらめてから 4 周たっていれば）
-    const next = PROOFS3.find((p) => !proven3(state, p.id));
-    attempt = next && !process.env.SIM3_PROBE && runPeak >= next.goal && rationalRuns >= (proof3Tried[next.id] ?? 2) ? next : null;
+    // 次の研究が有理数の証明を待っているときに、その証明に挑戦する（あきらめたら 3 周あとに再挑戦）
+    const nextResearch = RESEARCH.find((r) => !state.research.done[r.id] && state.research.current !== r.id);
+    const blocking = nextResearch?.proof3 && !proven3(state, nextResearch.proof3) && !state.research.current
+      ? PROOFS3.find((p) => p.id === nextResearch.proof3) : null;
+    if (blocking && process.env.SIM3_GATE_PROBE && !probed[blocking.id]) {
+      // 測定：この時点で 15 分ごとに届く整数の桁数を測り、完成扱いにして先へ進む
+      probed[blocking.id] = true;
+      const base = JSON.stringify(state);
+      const goal = blocking.goal;
+      blocking.goal = 1e9;
+      setAlloc(state, targetAlloc((process.env.SIM3_PROOF_ALLOC || '1,1,0').split(',').map(Number)));
+      startProof3(state, blocking.id);
+      setupAutos();
+      const marks = [];
+      const t0 = total;
+      let tS = 0;
+      while (total - t0 < 2 * 3600) {
+        step();
+        if (total - tS >= 5) { tS = total; spendIntegers(); }
+        if (Math.floor((total - t0) / 900) !== Math.floor((total - t0 - DT) / 900)) marks.push(state.integers.log10().toFixed(0));
+      }
+      blocking.goal = goal;
+      Object.assign(state, deserialize(base));
+      total = t0;
+      console.log(`  [証明の到達] ${blocking.name}（${fmtT(total)}、分数 ${format(state.fractions)}）：15 分ごと ${marks.join(' → ')}`);
+      state.proofs3[blocking.id] = true;
+      setupAutos();
+    }
+    attempt = blocking && !process.env.SIM3_GATE_PROBE && rationalRuns >= (proof3Tried[blocking.id] ?? 0) ? blocking : null;
     if (attempt) {
-      proof3Tried[attempt.id] = rationalRuns + 4; // あきらめたら 4 周あとに再挑戦
+      proof3Tried[attempt.id] = rationalRuns + 3;
+      // 証明の前に、整数が伸びる配分（第 1・2 層に半分ずつ）へ変える（証明を始めると周はどのみちやり直し）
+      setAlloc(state, targetAlloc((process.env.SIM3_PROOF_ALLOC || '1,1,0').split(',').map(Number)));
       startProof3(state, attempt.id);
       setupAutos();
     }
   }
   const runStart = total;
   const hist = [];
+  let readyAt = null;
   let peak = 0;
   let done = false;
   let tSpend = 0;
@@ -198,7 +229,7 @@ for (;;) {
       if (proven3(state, attempt.id)) {
         console.log(`  有理数の証明 完成：${attempt.name}（${fmtT(total)}、挑戦 ${fmtT(t)}）分数 ${format(state.fractions)}`);
         done = true;
-      } else if (t > 3 * 3600) {
+      } else if (t > 1.5 * 3600) {
         console.log(`  有理数の証明 断念：${attempt.name}（整数 1e${peak.toFixed(0)} / 1e${attempt.goal}）`);
         abandonProof3(state);
         done = true;
@@ -213,7 +244,12 @@ for (;;) {
       hist.push([t, base]);
       while (hist.length > 1 && hist[1][0] <= t * 0.8) hist.shift();
       const grew = base - hist[0][1];
-      if ((t > 600 && hist[0][0] <= t * 0.8 && grew < Math.log10(1.05)) || t > 12 * 3600) {
+      if (readyAt === null) readyAt = t;
+      // 実際の遊び方（既定）：拡張できるようになってから、そこまでにかかった時間の半分（最低 10 分）待って拡張する
+      // SIM3_PATIENT=1：伸びが止まるまで待つ（以前の判定。実際より周が長くなる）
+      const humanStop = t >= readyAt + Math.max(600, readyAt * Number(process.env.SIM3_WAIT || 0.5));
+      const patientStop = t > 600 && hist[0][0] <= t * 0.8 && grew < Math.log10(1.05);
+      if ((process.env.SIM3_PATIENT ? patientStop : humanStop) || t > 12 * 3600) {
         rationalRuns += 1;
         runPeak = rationalRuns === 1 ? 0 : peak;
         rationalExpand(state);
@@ -221,7 +257,7 @@ for (;;) {
         const before = state.alloc.join(':');
         setAlloc(state, targetAlloc());
         setupAutos();
-        console.log(`有理数の拡張 ${String(rationalRuns).padStart(2)} 回目：${fmtT(total).padStart(9)}（1 周 ${fmtT(t)}）分数 +${format(g)} 所持 ${format(state.fractions)} 整数 1e${peak.toFixed(0)} 分母 ${denominator(state)} 配分 ${state.alloc.join(':')}${before !== state.alloc.join(':') ? '（変更）' : ''}`
+        console.log(`有理数の拡張 ${String(rationalRuns).padStart(2)} 回目：${fmtT(total).padStart(9)}（1 周 ${fmtT(t)}、拡張可能まで ${fmtT(readyAt)}）分数 +${format(g)} 所持 ${format(state.fractions)} 整数 1e${peak.toFixed(0)} 分母 ${denominator(state)} 配分 ${state.alloc.join(':')}${before !== state.alloc.join(':') ? '（変更）' : ''}`
           + `${state.research.current ? ` 研究中:${state.research.current}` : ''}${bought.length ? `  買った: ${bought.join('、')}` : ''}`);
         lastRationalAt = total;
         done = true;
@@ -259,6 +295,10 @@ for (;;) {
     }
     PROOFS3.forEach((p, i) => { p.goal = goals[i]; });
     process.exit(0);
+  }
+  if (!reported1e500 && state.fractions.gte('1e500')) {
+    reported1e500 = true;
+    console.log(`  ◆分数 1e500 到達：${fmtT(total)}`);
   }
   if (canReachLayer4(state)) {
     console.log(`\n★第 4 層の入口：第 3 層のプレイ ${fmtT(total)}（合計 ${fmtT(startPlay + total)}）`);

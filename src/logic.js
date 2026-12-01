@@ -125,6 +125,7 @@ export function newGame() {
     proof3: null,
     proofs3: {},
     autoFactory: true,
+    autoIntUpgrades: true,
     proof2: null,
     proofs2: {},
     stashedProofs: null,
@@ -220,6 +221,7 @@ export function deserialize(text) {
   state.proofs3 = {};
   for (const p of PROOFS3) if (raw.proofs3?.[p.id]) state.proofs3[p.id] = true;
   state.autoFactory = raw.autoFactory !== false;
+  state.autoIntUpgrades = raw.autoIntUpgrades !== false;
   state.alloc = [1, 1, 1];
   if (Array.isArray(raw.alloc) && raw.alloc.length === 3) state.alloc = raw.alloc.map((x) => Math.max(0, Math.floor(Number(x) || 0)));
   normalizeAlloc(state);
@@ -1244,17 +1246,30 @@ function applyFracKeeps(state, id) {
   }
 }
 
-// 工場の自動化：工場（上の段から）と負の倍化を買えるだけ買う
+// 工場の自動化：工場（上の段から）を買えるだけ買う
+// 整数の強化の自動化：整数の強化を安い順に買い、繰り返し強化をまとめて買う
 function autoBuyFactory(state) {
-  if (!hasFrac(state, 'autoFactory') || !state.autoFactory) return;
-  for (let i = FACTORY.length - 1; i >= 0; i--) buyFactoryMax(state, i);
-  for (let k = 0; k < 50 && buyIntegerRepeatable(state, 'factoryDouble'); k++);
+  if (hasFrac(state, 'autoIntUpgrades') && state.autoIntUpgrades) {
+    for (;;) {
+      let best = null;
+      for (const u of INTEGER_UPGRADES) {
+        if (integerUpgradeState(state, u) !== 'affordable') continue;
+        if (!best || Big.from(u.cost).lt(best.cost)) best = u;
+      }
+      if (!best || !buyIntegerUpgrade(state, best.id)) break;
+    }
+    for (const r of INTEGER_REPEATABLES) buyIntegerRepeatableMax(state, r.id);
+  }
+  if (hasFrac(state, 'autoFactory') && state.autoFactory) {
+    for (let i = FACTORY.length - 1; i >= 0; i--) buyFactoryMax(state, i);
+  }
 }
 
 // ---------- 研究 ----------
 
 export function researchState(state, r) {
   if (state.research.done[r.id]) return 'done';
+  if (r.proof3 && !proven3(state, r.proof3)) return 'locked';
   if (state.research.current === r.id) return 'running';
   if (state.research.current) return 'busy';
   return state.fractions.gte(r.cost) ? 'affordable' : 'expensive';

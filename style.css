@@ -849,6 +849,7 @@ body[data-layer="3"] .bar-fill { border-radius: 0; }
 .research-time { font-size: 12px; color: var(--accent); }
 .research-item .bar { margin-top: 6px; }
 .research-item.done { opacity: 0.6; }
+.research-item.locked { opacity: 0.55; }
 .research-item.running { border-color: var(--gene); }
 .research-item .buy,
 .frac-node .buy { width: 104px; min-height: 44px; font-size: 12px; white-space: nowrap; letter-spacing: -0.02em; }
