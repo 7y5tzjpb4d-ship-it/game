@@ -69,6 +69,10 @@ python3 -m http.server 8000   # または npm run serve
 
 ブラウザで http://localhost:8000 を開く。
 
+### 更新するとき
+
+`index.html` の版番号（`style.css?v=…` と importmap の `?v=…`）を 1 つ上げる。上げないと、古い JS がキャッシュに残ったまま新しい HTML と組み合わさり、ボタンが反応しないなどの不具合が起きる。版がそろっているかは `npm test` で確認できる。
+
 ### テストとバランス確認（Node.js が必要）
 
 ```sh
