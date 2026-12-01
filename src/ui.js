@@ -845,7 +845,7 @@ export class UI {
     $('#proofs2-section').classList.toggle('hidden', !show2);
     if (show2) {
       this.proof2Els.forEach(({ li, status, btn, p }) => {
-        const done = proven2(s, p.id);
+        const done = !!s.proofs2[p.id];
         const active = inProof2(s, p.id);
         li.classList.toggle('proven', done);
         li.classList.toggle('active', active);
@@ -854,7 +854,7 @@ export class UI {
       });
     }
     this.proofEls.forEach(({ li, status, btn, p }) => {
-      const done = proven(s, p.id);
+      const done = !!s.proofs[p.id];
       const active = inProof(s, p.id);
       const open = proofUnlocked(s, p.id);
       li.classList.toggle('proven', done);
@@ -1127,7 +1127,7 @@ export class UI {
     // 効き目は下書きの配分で計算して見せる
     const preview = { ...s, alloc: draft };
     const effects = [
-      (lg) => `得られる桁 ×${format(Big.fromLog10(lg), 1)}`,
+      (lg) => `得られる整数 ×${format(Big.fromLog10(lg), 1)}`,
       (lg) => `負のエネルギーの効き目 ×${format(Big.fromLog10(lg), 1)}`,
       (lg) => `得られる分数 ×${format(Big.fromLog10(lg), 2)}`,
     ];

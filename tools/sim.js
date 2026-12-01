@@ -14,7 +14,9 @@ import {
   expand, expandGain, buyFactory, factoryCost, factoryUnlocked, buyIntegerUpgrade, integerUpgradeState,
   canReachLayer3, negCountLog, buyFactoryMax, buyIntegerRepeatable, startProof2,
   abandonProof2, proven2, proven2Count, proof2GoalReached, integerRepeatableCost, intLevel, expandNegExponent,
+  canRationalExpand,
 } from '../src/logic.js';
+import { writeFileSync } from 'node:fs';
 import { TIERS, UPGRADES, REPEATABLES, PROOFS, PROOFS2, EXPAND_DIGITS, FACTORY, INTEGER_UPGRADES, INTEGER_REPEATABLES } from '../src/data.js';
 import { Big, format } from '../src/big.js';
 
@@ -224,6 +226,13 @@ function reportExpansion(r, gain) {
   console.log(`拡張 ${String(state.expansions).padStart(3)} 回目：${fmtT(total).padStart(9)}（前回から ${fmtT(total - lastExpandAt)}）整数 +${format(gain)}  所持 ${format(state.integers)}  工場 ${fac} 倍化${intLevel(state, 'factoryDouble')} 指数${expandNegExponent(state)} E1e${state.negEnergy.log10().toFixed(0)}${bought.length ? `  強化: ${bought.join('、')}` : ''}  証明2:${proven2Count(state)}${canReachLayer3(state) ? '  ★第 3 層' : ''}`);
   lastExpandAt = total;
   tryProofs2();
+  // SIM_DUMP=ファイル名：第 3 層への入口に届いたら、その時点のセーブを書き出して終わる（tools/sim3.js の出発点）
+  if (process.env.SIM_DUMP && canRationalExpand(state)) {
+    state.playTime = total;
+    writeFileSync(process.env.SIM_DUMP, serialize(state));
+    console.log(`セーブを書き出した：${process.env.SIM_DUMP}`);
+    process.exit(0);
+  }
 }
 let total = 0;
 let lastPrint = -1;

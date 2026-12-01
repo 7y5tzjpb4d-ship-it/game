@@ -17,7 +17,7 @@ import {
   SOFTCAP_SHIFT, LAYER3_INTEGERS, INTEGER_REPEATABLES, FACTORY_DOUBLE_MULT,
   PROOFS2, SELF_CALC_REWARD, NO_REPEAT_REWARD, BLANK_SLATE_EXTRA_UPGRADES,
   HALF_DIGITS_POWER, HALF_DIGITS_SOFTCAP_SLOPE,
-  RATIONAL_LOG10, FRACTION_GAIN_DIVISOR, FRACTION_COUNT_EXPONENT, FRACTION_NEG_BONUS, ALLOC_BASE, ALLOC_POWER,
+  RATIONAL_LOG10, FRACTION_GAIN_STEP, FRACTION_GAIN_POWER, FRACTION_COUNT_EXPONENT, FRACTION_NEG_BONUS, ALLOC_BASE, ALLOC_POWER,
   ALLOC_TARGETS, FRACTION_UPGRADES, KEEP_AUTO_INT_UPGRADES, START_INTEGERS, FRAC_DIGITS1_POWER, FRAC_DIGITS2_POWER,
   FRAC_NEG1_BONUS, SOFTCAP_UP_START, FRAC_GAIN1_MULT, FRAC_GAIN2_MULT, RESEARCH, RATIO_RESEARCH_MULT, REDUCE_MULT,
   COMMON_MULT, CONTINUED_MULT, REPEATING_MULT, PROOFS3, SHORT_FACTORY_LIMIT, SHORT_FACTORY_REWARD, NO_THEOREM_REWARD,
@@ -251,6 +251,14 @@ export function provenCount(state) {
   return PROOFS.filter((p) => proven(state, p.id)).length;
 }
 
+// 完成している証明の数（「定理なし」の証明中でも数える。強化の解放条件・挑戦の順番に使う）
+function completedCount(state) {
+  return PROOFS.filter((p) => state.proofs?.[p.id]).length;
+}
+function completed2Count(state) {
+  return PROOFS2.filter((p) => state.proofs2?.[p.id]).length;
+}
+
 export function inProof(state, id) {
   return state.proof === id;
 }
@@ -271,12 +279,12 @@ export function proofGoalReached(state) {
 // 証明は並び順に 1 つずつ開く（前の証明を完成させると次が挑戦できる）
 export function proofUnlocked(state, id) {
   const i = PROOFS.findIndex((p) => p.id === id);
-  return proofsAvailable(state) && i >= 0 && PROOFS.slice(0, i).every((p) => proven(state, p.id));
+  return proofsAvailable(state) && i >= 0 && PROOFS.slice(0, i).every((p) => state.proofs?.[p.id]);
 }
 
 // 証明を始める：今の周をリセットして制約付きの周にする（桁はもらえない）
 export function startProof(state, id) {
-  if (state.proof || proven(state, id) || !proofUnlocked(state, id)) return false;
+  if (state.proof || state.proofs?.[id] || !proofUnlocked(state, id)) return false;
   state.proof = id;
   newRun(state);
   return true;
@@ -541,7 +549,6 @@ export function digitsLog(state, l = state.runTotal.log10()) {
   lg += negDigitLog(state);
   if (has(state, 'arrow') && lg > 0) lg *= ARROW_POWER;
   if (lg > 0) {
-    lg += allocLog(state, 0);
     if (hasFrac(state, 'fracDigits1')) lg *= FRAC_DIGITS1_POWER;
     if (hasFrac(state, 'fracDigits2')) lg *= FRAC_DIGITS2_POWER;
   }
@@ -692,7 +699,7 @@ export function canExpand(state) {
 export function upgradeState(state, u) {
   if (has(state, u.id)) return 'owned';
   if (!u.requires.every((id) => has(state, id))) return 'locked';
-  if (u.proofs && provenCount(state) < u.proofs) return 'locked';
+  if (u.proofs && completedCount(state) < u.proofs) return 'locked';
   if (state.digits.gte(u.cost)) return 'affordable';
   return 'expensive';
 }
@@ -757,7 +764,7 @@ export function resetLayer1(state) {
 
 export function expandGain(state) {
   if (!canExpand(state)) return ZERO;
-  const lg = Math.max(0, (state.digits.log10() - EXPAND_LOG10) / EXPAND_GAIN_DIVISOR)
+  const lg = Math.max(0, (state.digits.log10() - EXPAND_LOG10) / EXPAND_GAIN_DIVISOR) + allocLog(state, 0)
     + expandNegExponent(state) * negEffectLog(state);
   let g = Big.fromLog10(lg).floor().max(EXPAND_MIN_GAIN);
   if (hasInt(state, 'expandBoost')) g = g.mul(EXPAND_BOOST_MULT);
@@ -829,7 +836,7 @@ function restoreStashedProofs(state) {
 
 // 整数の証明を始める：第 1 層をリセットして制約付きで遊び直す（整数はもらえない）
 export function startProof2(state, id) {
-  if (!proofs2Available(state) || state.proof2 || state.proof || proven2(state, id)) return false;
+  if (!proofs2Available(state) || state.proof2 || state.proof || state.proofs2?.[id]) return false;
   if (!PROOFS2.some((p) => p.id === id)) return false;
   state.proof2 = id;
   if (id === 'blankSlate') state.stashedProofs = { ...state.proofs };
@@ -973,7 +980,7 @@ export function negDigitLog(state) {
 
 export function integerUpgradeState(state, u) {
   if (hasInt(state, u.id)) return 'owned';
-  if (u.proofs2 && proven2Count(state) < u.proofs2) return 'locked';
+  if (u.proofs2 && completed2Count(state) < u.proofs2) return 'locked';
   return state.integers.gte(u.cost) ? 'affordable' : 'expensive';
 }
 
@@ -1115,7 +1122,9 @@ export function canRationalExpand(state) {
 
 export function fractionGain(state, force = false) {
   if (!force && !canRationalExpand(state)) return ZERO;
-  let lg = Math.max(0, (state.integers.log10() - RATIONAL_LOG10) / FRACTION_GAIN_DIVISOR);
+  // 整数の桁数が 1e300 を超えた分に対して多項式で増える（超えすぎても得は大きくなりすぎない）
+  const over = Math.max(0, state.integers.log10() - RATIONAL_LOG10);
+  let lg = FRACTION_GAIN_POWER * Math.log10(1 + over / FRACTION_GAIN_STEP);
   lg += allocLog(state, 2);
   if (hasFrac(state, 'fracGain1')) lg += Math.log10(FRAC_GAIN1_MULT);
   if (hasFrac(state, 'fracGain2')) lg += Math.log10(FRAC_GAIN2_MULT);
@@ -1177,7 +1186,22 @@ export function buyFracUpgrade(state, id) {
   state.fractions = state.fractions.sub(u.cost).max(ZERO);
   state.fracUpgrades[id] = true;
   normalizeAlloc(state);
+  applyFracKeeps(state, id);
   return true;
+}
+
+// 継承の強化は、買った時点の周にもすぐ効かせる（次の有理数の拡張を待たない）
+function applyFracKeeps(state, id) {
+  if (id === 'keepAuto') {
+    for (const k of KEEP_AUTO_INT_UPGRADES) state.integerUpgrades[k] = true;
+    if (!state.proof2) for (const k of BASIC_UPGRADES) state.upgrades[k] = true;
+  }
+  if (id === 'keepTheorems') state.integerUpgrades.keepProofs = true;
+  if (id === 'startIntegers' && state.integers.lt(START_INTEGERS)) {
+    const add = new Big(START_INTEGERS, 0).sub(state.integers);
+    state.integers = state.integers.add(add);
+    state.integersTotal = state.integersTotal.add(add);
+  }
 }
 
 // 工場の自動化：工場（上の段から）と負の倍化を買えるだけ買う
