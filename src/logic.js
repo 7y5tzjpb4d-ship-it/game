@@ -17,6 +17,11 @@ import {
   SOFTCAP_SHIFT, LAYER3_INTEGERS, INTEGER_REPEATABLES, FACTORY_DOUBLE_MULT,
   PROOFS2, SELF_CALC_REWARD, NO_REPEAT_REWARD, BLANK_SLATE_EXTRA_UPGRADES,
   HALF_DIGITS_POWER, HALF_DIGITS_SOFTCAP_SLOPE,
+  RATIONAL_LOG10, FRACTION_GAIN_DIVISOR, FRACTION_COUNT_EXPONENT, FRACTION_NEG_BONUS, ALLOC_BASE, ALLOC_POWER,
+  ALLOC_TARGETS, FRACTION_UPGRADES, KEEP_AUTO_INT_UPGRADES, START_INTEGERS, FRAC_DIGITS1_POWER, FRAC_DIGITS2_POWER,
+  FRAC_NEG1_BONUS, SOFTCAP_UP_START, FRAC_GAIN1_MULT, FRAC_GAIN2_MULT, RESEARCH, RATIO_RESEARCH_MULT, REDUCE_MULT,
+  COMMON_MULT, CONTINUED_MULT, REPEATING_MULT, PROOFS3, SHORT_FACTORY_LIMIT, SHORT_FACTORY_REWARD, NO_THEOREM_REWARD,
+  LAYER4_FRACTIONS,
 } from './data.js';
 
 export const SAVE_VERSION = 1;
@@ -109,6 +114,16 @@ export function newGame() {
     autoExpand: true,
     factoryBuyMode: 'one',
     seenTabs: {},
+    // 第 3 層（有理数の拡張でもリセットされない）
+    fractions: ZERO,
+    fractionsTotal: ZERO,
+    rationals: 0,
+    fracUpgrades: {},
+    alloc: [1, 1, 1],
+    research: { current: null, progress: 0, done: {} },
+    proof3: null,
+    proofs3: {},
+    autoFactory: true,
     proof2: null,
     proofs2: {},
     stashedProofs: null,
@@ -188,6 +203,24 @@ export function deserialize(text) {
   state.proofs2 = {};
   for (const p of PROOFS2) if (raw.proofs2?.[p.id]) state.proofs2[p.id] = true;
   state.stashedProofs = raw.stashedProofs && typeof raw.stashedProofs === 'object' ? { ...raw.stashedProofs } : null;
+  state.fractions = Big.from(raw.fractions);
+  state.fractionsTotal = Big.from(raw.fractionsTotal);
+  state.rationals = Number(raw.rationals) || 0;
+  state.fracUpgrades = {};
+  for (const u of FRACTION_UPGRADES) if (raw.fracUpgrades?.[u.id]) state.fracUpgrades[u.id] = true;
+  state.research = { current: null, progress: 0, done: {} };
+  for (const r of RESEARCH) if (raw.research?.done?.[r.id]) state.research.done[r.id] = true;
+  if (RESEARCH.some((r) => r.id === raw.research?.current)) {
+    state.research.current = raw.research.current;
+    state.research.progress = Number(raw.research.progress) || 0;
+  }
+  state.proof3 = PROOFS3.some((p) => p.id === raw.proof3) ? raw.proof3 : null;
+  state.proofs3 = {};
+  for (const p of PROOFS3) if (raw.proofs3?.[p.id]) state.proofs3[p.id] = true;
+  state.autoFactory = raw.autoFactory !== false;
+  state.alloc = [1, 1, 1];
+  if (Array.isArray(raw.alloc) && raw.alloc.length === 3) state.alloc = raw.alloc.map((x) => Math.max(0, Math.floor(Number(x) || 0)));
+  normalizeAlloc(state);
   state.seenTabs = {};
   for (const k of ['digits', 'proofs', 'integers']) if (raw.seenTabs?.[k]) state.seenTabs[k] = true;
   // この記録を入れる前のセーブ：進み具合から出ていたはずのタブを補う
@@ -210,6 +243,7 @@ export function has(state, id) {
 // ---------- 証明 ----------
 
 export function proven(state, id) {
+  if (inProof3(state, 'noTheorem')) return false;
   return !!state.proofs?.[id];
 }
 
@@ -299,6 +333,7 @@ export function globalMult(state) {
   let mult = digitBonus(state).mul(decimalMult(state));
   if (has(state, 'placeValue')) mult = mult.mul(PLACE_VALUE_MULT);
   mult = mult.mul(Big.fromLog10(negCountLog(state)));
+  if (state.fractionsTotal?.gt(0)) mult = mult.mul(state.fractionsTotal.add(1).pow(FRACTION_COUNT_EXPONENT));
   const triple = inProof(state, 'naive') ? 0 : level(state, 'countTriple');
   if (triple > 0) mult = mult.mul(Big.fromLog10(triple * Math.log10(COUNT_TRIPLE_MULT)));
   return mult;
@@ -505,6 +540,11 @@ export function digitsLog(state, l = state.runTotal.log10()) {
   if (has(state, 'googol')) lg += provenCount(state) * GOOGOL_LOG_PER_PROOF;
   lg += negDigitLog(state);
   if (has(state, 'arrow') && lg > 0) lg *= ARROW_POWER;
+  if (lg > 0) {
+    lg += allocLog(state, 0);
+    if (hasFrac(state, 'fracDigits1')) lg *= FRAC_DIGITS1_POWER;
+    if (hasFrac(state, 'fracDigits2')) lg *= FRAC_DIGITS2_POWER;
+  }
   if (inProof2(state, 'halfDigits') && lg > 0) lg *= HALF_DIGITS_POWER;
   return lg;
 }
@@ -598,6 +638,7 @@ export function tick(state, dt) {
     state.tiers[i - 1].count = state.tiers[i - 1].count.add(prods[i].mul(dt));
   }
   tickFactory(state, dt);
+  tickResearch(state, dt);
   state.playTime += dt;
   state.runTime += dt;
   // 自動購入は 0.2 秒ごと（素数探しなどの計算を毎フレームしないため）
@@ -606,6 +647,12 @@ export function tick(state, dt) {
     state.autoBuyTimer = 0;
     autoBuy(state);
     autoBuyDigitUpgrades(state);
+    autoBuyFactory(state);
+    if (proof3GoalReached(state) && !state.proof && !state.proof2) {
+      // 有理数の証明は目標に届いたら自動で完成させる
+      state.lastRationalGain = completeProof3(state);
+      return 0;
+    }
     if (proof2GoalReached(state) && !state.proof) {
       // 整数の証明は目標に届いたら自動で完成させる
       state.lastExpandGain = completeProof2(state);
@@ -746,6 +793,7 @@ export function canReachLayer3(state) {
 // ---------- 整数の証明（第 2 層の証明） ----------
 
 export function proven2(state, id) {
+  if (inProof3(state, 'noTheorem')) return false;
   return !!state.proofs2?.[id];
 }
 
@@ -816,6 +864,7 @@ export function factoryCost(i, bought) {
 }
 
 export function factoryUnlocked(state, i) {
+  if (inProof3(state, 'shortFactory') && i >= SHORT_FACTORY_LIMIT) return false;
   return i === 0 || state.factory[i - 1].bought > 0 || state.factory[i].bought > 0;
 }
 
@@ -862,6 +911,7 @@ export function factoryMult(state) {
 // 工場の倍率（負の倍化など）は、負のエネルギーを生む段 0 にだけ掛ける。
 // 全段に掛けると連鎖を通じて何重にも効き、暴走するため
 export function factoryProduction(state, i) {
+  if (inProof3(state, 'shortFactory') && i >= SHORT_FACTORY_LIMIT) return ZERO;
   if (i === 0) return state.factory[0].count.mul(FACTORY_ENERGY_RATE).mul(factoryMult(state));
   return state.factory[i].count.mul(FACTORY_CHAIN_RATE);
 }
@@ -901,10 +951,12 @@ function tickFactory(state, dt) {
 
 // 負のエネルギーの効き目（log10）。ソフトキャップを超えた分は伸びが鈍る
 export function negEffectLog(state) {
-  const x = negEnergy(state).add(1).log10();
-  if (x <= NEG_SOFTCAP) return x;
+  // 第 3 層のボーナス（分数の累計・負の分数・第 2 層への配分）は、負のエネルギーの桁数に足してからソフトキャップを掛ける
+  const x = negEnergy(state).add(1).log10() + layer3NegBonusLog(state);
+  const cap = hasFrac(state, 'softcapUp') ? SOFTCAP_UP_START : NEG_SOFTCAP;
+  if (x <= cap) return x;
   const slope = proven2(state, 'halfDigits') ? HALF_DIGITS_SOFTCAP_SLOPE : NEG_SOFTCAP_SLOPE;
-  return NEG_SOFTCAP + (x - NEG_SOFTCAP) * slope;
+  return cap + (x - cap) * slope;
 }
 
 // 負のエネルギーによる倍率（log10）
@@ -953,4 +1005,263 @@ export function autoBuyDigitUpgrades(state, maxBuys = 50) {
     n++;
   }
   return n;
+}
+
+// ================= 第 3 層：有理数 =================
+
+export function hasFrac(state, id) {
+  return !!state.fracUpgrades?.[id];
+}
+
+export function proven3(state, id) {
+  return !!state.proofs3?.[id];
+}
+
+export function proven3Count(state) {
+  return PROOFS3.filter((p) => proven3(state, p.id)).length;
+}
+
+export function inProof3(state, id) {
+  return state.proof3 === id;
+}
+
+export function activeProof3(state) {
+  return PROOFS3.find((p) => p.id === state.proof3) ?? null;
+}
+
+// ---------- 比の配分 ----------
+
+// 分母（割り振れるポイントの合計）
+export function denominator(state) {
+  let d = ALLOC_BASE;
+  for (const id of ['denom1', 'denom2', 'denom3']) if (hasFrac(state, id)) d += 1;
+  if (state.research?.done?.basics) d += 1;
+  if (state.research?.done?.irreducible) d += 1;
+  if (state.research?.done?.dense) d += 2;
+  if (proven3(state, 'evenRatio')) d += 1;
+  if (proven3(state, 'noTheorem')) d += 1;
+  return d;
+}
+
+// 配分の合計を分母に合わせる（増えた分母は第 3 層に足し、減ったら後ろから削る）
+export function normalizeAlloc(state) {
+  const d = denominator(state);
+  let sum = state.alloc.reduce((a, b) => a + b, 0);
+  while (sum < d) { state.alloc[2] += 1; sum += 1; }
+  for (let i = 2; i >= 0 && sum > d; i--) {
+    const take = Math.min(state.alloc[i], sum - d);
+    state.alloc[i] -= take;
+    sum -= take;
+  }
+}
+
+export function evenAlloc(d) {
+  const base = Math.floor(d / 3);
+  const a = [base, base, base];
+  for (let i = 0; i < d - base * 3; i++) a[i] += 1;
+  return a;
+}
+
+// 割り振り先 i の効き目の倍率
+function allocCoefMult(state, i) {
+  let m = state.research?.done?.ratio ? RATIO_RESEARCH_MULT : 1;
+  if (i === 0 && state.research?.done?.common) m *= COMMON_MULT;
+  if (i === 1 && state.research?.done?.continued) m *= CONTINUED_MULT;
+  if (i === 1 && proven3(state, 'shortFactory')) m *= SHORT_FACTORY_REWARD;
+  return m;
+}
+
+// 割り振り先 i の効果（log10）。p 点に対して coef × p^ALLOC_POWER
+export function allocLog(state, i) {
+  if (!state.rationals) return 0;
+  const p = state.alloc?.[i] || 0;
+  if (p <= 0) return 0;
+  return ALLOC_TARGETS[i].coef * allocCoefMult(state, i) * p ** ALLOC_POWER;
+}
+
+export function canChangeAlloc(state) {
+  return state.rationals > 0 && !inProof3(state, 'evenRatio');
+}
+
+// 配分を変える（respec）。変えると第 3 層の今の周がやり直しになる（分数はもらえない）
+export function setAlloc(state, alloc) {
+  if (!canChangeAlloc(state)) return false;
+  const d = denominator(state);
+  const a = alloc.map((x) => Math.max(0, Math.floor(x)));
+  if (a.length !== 3 || a.reduce((x, y) => x + y, 0) !== d) return false;
+  if (a.every((x, i) => x === state.alloc[i])) return false;
+  state.alloc = a;
+  resetLayer2(state);
+  return true;
+}
+
+// 第 2 層への配分・分数の累計・負の分数による、負のエネルギーの効き目のボーナス（log10）
+function layer3NegBonusLog(state) {
+  let b = allocLog(state, 1);
+  if (state.fractionsTotal?.gt(0)) b += FRACTION_NEG_BONUS * state.fractionsTotal.add(1).log10();
+  if (hasFrac(state, 'fracNeg1')) b += FRAC_NEG1_BONUS;
+  return b;
+}
+
+// ---------- 有理数の拡張（第 3 層のリセット） ----------
+
+export function canRationalExpand(state) {
+  if (state.proof || state.proof2 || state.proof3) return false;
+  if (!state.integers.gte(Big.fromLog10(RATIONAL_LOG10))) return false;
+  // 1 回目だけ、整数の証明 4 つが必要
+  return state.rationals > 0 || proven2Count(state) >= PROOFS2.length;
+}
+
+export function fractionGain(state, force = false) {
+  if (!force && !canRationalExpand(state)) return ZERO;
+  let lg = Math.max(0, (state.integers.log10() - RATIONAL_LOG10) / FRACTION_GAIN_DIVISOR);
+  lg += allocLog(state, 2);
+  if (hasFrac(state, 'fracGain1')) lg += Math.log10(FRAC_GAIN1_MULT);
+  if (hasFrac(state, 'fracGain2')) lg += Math.log10(FRAC_GAIN2_MULT);
+  if (state.research?.done?.reduce) lg += Math.log10(REDUCE_MULT);
+  if (state.research?.done?.repeating) lg += Math.log10(REPEATING_MULT);
+  if (proven3(state, 'noTheorem')) lg += Math.log10(NO_THEOREM_REWARD);
+  return Big.fromLog10(lg).floor().max(1);
+}
+
+// 第 2 層（と第 1 層）の進行をリセットする。第 3 層の今の周のやり直し
+export function resetLayer2(state) {
+  const keptProofs = hasFrac(state, 'keepTheorems') ? { ...state.proofs } : {};
+  state.integers = hasFrac(state, 'startIntegers') ? new Big(START_INTEGERS, 0) : ZERO;
+  state.integersTotal = state.integers;
+  state.expansions = 0;
+  state.integerUpgrades = {};
+  if (hasFrac(state, 'keepAuto')) for (const id of KEEP_AUTO_INT_UPGRADES) state.integerUpgrades[id] = true;
+  if (hasFrac(state, 'keepTheorems')) state.integerUpgrades.keepProofs = true;
+  state.integerLevels = {};
+  state.factory = state.factory.map(() => ({ count: ZERO, bought: 0 }));
+  state.negEnergy = ZERO;
+  if (!hasFrac(state, 'keepProofs2')) state.proofs2 = {};
+  state.proof2 = null;
+  state.stashedProofs = null;
+  state.proof = null;
+  resetLayer1(state);
+  state.proofs = keptProofs;
+}
+
+export function rationalExpand(state) {
+  const gain = fractionGain(state);
+  if (gain.isZero()) return ZERO;
+  state.fractions = state.fractions.add(gain);
+  state.fractionsTotal = state.fractionsTotal.add(gain);
+  state.rationals += 1;
+  resetLayer2(state);
+  return gain;
+}
+
+export function layer3Visible(state) {
+  return state.rationals > 0 || canRationalExpand(state);
+}
+
+export function canReachLayer4(state) {
+  return state.fractions.gte(LAYER4_FRACTIONS) && proven3Count(state) >= PROOFS3.length;
+}
+
+// ---------- 分数の強化 ----------
+
+export function fracUpgradeState(state, u) {
+  if (hasFrac(state, u.id)) return 'owned';
+  if (!u.requires.every((id) => hasFrac(state, id))) return 'locked';
+  return state.fractions.gte(u.cost) ? 'affordable' : 'expensive';
+}
+
+export function buyFracUpgrade(state, id) {
+  const u = FRACTION_UPGRADES.find((x) => x.id === id);
+  if (!u || fracUpgradeState(state, u) !== 'affordable') return false;
+  state.fractions = state.fractions.sub(u.cost).max(ZERO);
+  state.fracUpgrades[id] = true;
+  normalizeAlloc(state);
+  return true;
+}
+
+// 工場の自動化：工場（上の段から）と負の倍化を買えるだけ買う
+function autoBuyFactory(state) {
+  if (!hasFrac(state, 'autoFactory') || !state.autoFactory) return;
+  for (let i = FACTORY.length - 1; i >= 0; i--) buyFactoryMax(state, i);
+  for (let k = 0; k < 50 && buyIntegerRepeatable(state, 'factoryDouble'); k++);
+}
+
+// ---------- 研究 ----------
+
+export function researchState(state, r) {
+  if (state.research.done[r.id]) return 'done';
+  if (state.research.current === r.id) return 'running';
+  if (state.research.current) return 'busy';
+  return state.fractions.gte(r.cost) ? 'affordable' : 'expensive';
+}
+
+export function startResearch(state, id) {
+  const r = RESEARCH.find((x) => x.id === id);
+  if (!r || researchState(state, r) !== 'affordable') return false;
+  state.fractions = state.fractions.sub(r.cost).max(ZERO);
+  state.research.current = id;
+  state.research.progress = 0;
+  return true;
+}
+
+export function researchRemaining(state) {
+  const r = RESEARCH.find((x) => x.id === state.research.current);
+  if (!r) return 0;
+  return Math.max(0, r.hours * 3600 - state.research.progress);
+}
+
+function tickResearch(state, dt) {
+  const id = state.research?.current;
+  if (!id) return;
+  state.research.progress += dt;
+  const r = RESEARCH.find((x) => x.id === id);
+  if (state.research.progress >= r.hours * 3600) {
+    state.research.done[id] = true;
+    state.research.current = null;
+    state.research.progress = 0;
+    state.lastResearchDone = id;
+    normalizeAlloc(state);
+  }
+}
+
+// ---------- 有理数の証明 ----------
+
+export function proofs3Available(state) {
+  return state.rationals > 0;
+}
+
+export function proof3GoalReached(state) {
+  const p = activeProof3(state);
+  return !!p && state.integers.log10() >= p.goal;
+}
+
+// 有理数の証明を始める：第 3 層の今の周をやり直して、制約付きで第 1・2 層を遊び直す
+export function startProof3(state, id) {
+  if (!proofs3Available(state) || state.proof3 || state.proof2 || state.proof || proven3(state, id)) return false;
+  if (!PROOFS3.some((p) => p.id === id)) return false;
+  state.proof3 = id;
+  if (id === 'evenRatio') state.alloc = evenAlloc(denominator(state));
+  resetLayer2(state);
+  return true;
+}
+
+export function abandonProof3(state) {
+  if (!state.proof3) return false;
+  state.proof3 = null;
+  resetLayer2(state);
+  return true;
+}
+
+// 有理数の証明を完成させる：定理を得て、通常の有理数の拡張と同じだけ分数ももらう
+export function completeProof3(state) {
+  if (!proof3GoalReached(state)) return ZERO;
+  state.proofs3[state.proof3] = true;
+  state.proof3 = null;
+  const gain = fractionGain(state, true);
+  state.fractions = state.fractions.add(gain);
+  state.fractionsTotal = state.fractionsTotal.add(gain);
+  state.rationals += 1;
+  normalizeAlloc(state);
+  resetLayer2(state);
+  return gain;
 }
