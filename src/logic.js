@@ -114,6 +114,7 @@ export function newGame() {
     autoExpand: true,
     factoryBuyMode: 'one',
     intRepeatBuyMode: 'max',
+    repeatBuyMode: 'max',
     seenTabs: {},
     // 第 3 層（有理数の拡張でもリセットされない）
     fractions: ZERO,
@@ -202,6 +203,7 @@ export function deserialize(text) {
   state.autoExpand = raw.autoExpand !== false;
   state.factoryBuyMode = raw.factoryBuyMode === 'max' ? 'max' : 'one';
   state.intRepeatBuyMode = raw.intRepeatBuyMode === 'one' ? 'one' : 'max';
+  state.repeatBuyMode = raw.repeatBuyMode === 'one' ? 'one' : 'max';
   state.proof2 = PROOFS2.some((p) => p.id === raw.proof2) ? raw.proof2 : null;
   state.proofs2 = {};
   for (const p of PROOFS2) if (raw.proofs2?.[p.id]) state.proofs2[p.id] = true;
@@ -742,6 +744,30 @@ export function buyRepeatable(state, id) {
   state.digits = state.digits.sub(repeatableCost(r, level(state, id), state)).max(ZERO);
   state.levels[id] = level(state, id) + 1;
   return true;
+}
+
+// 繰り返し強化をまとめて買うときの数と合計の値段（値段は段ごとに変わるので 1 段ずつ足す）
+export function repeatableMax(state, id) {
+  const r = REPEATABLES.find((x) => x.id === id);
+  if (!r || repeatableState(state, r) === 'locked') return { n: 0, cost: ZERO };
+  let lv = level(state, id);
+  let total = ZERO;
+  let n = 0;
+  for (; n < 100000; n++) {
+    const next = total.add(repeatableCost(r, lv, state));
+    if (next.gt(state.digits)) break;
+    total = next;
+    lv++;
+  }
+  return { n, cost: n > 0 ? total : repeatableCost(r, lv, state) };
+}
+
+export function buyRepeatableMax(state, id) {
+  const { n, cost } = repeatableMax(state, id);
+  if (n <= 0) return 0;
+  state.digits = state.digits.sub(cost).max(ZERO);
+  state.levels[id] = level(state, id) + n;
+  return n;
 }
 
 // ================= 第 2 層：整数 =================
