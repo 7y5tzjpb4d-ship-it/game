@@ -19,7 +19,7 @@ import {
   intLevel, integerRepeatableCost, buyIntegerRepeatable, expandNegExponent, buyFactoryMax, negEnergy, negEffectLog,
   hasFrac, proven3, proven3Count, inProof3, activeProof3, denominator, allocLog, canChangeAlloc, setAlloc,
   canRationalExpand, fractionGain, rationalExpand, layer3Visible, fracUpgradeState, buyFracUpgrade,
-  researchState, startResearch, researchRemaining, proofs3Available, startProof3, abandonProof3,
+  researchState, startResearch, fractionPower, researchRemaining, proofs3Available, startProof3, abandonProof3,
 } from './logic.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -1109,7 +1109,7 @@ export class UI {
     const d = denominator(s);
     $('#fractions').textContent = format(s.fractions);
     $('#fractions-sub').innerHTML = `累計 ${format(s.fractionsTotal)} 分数 → 数の生産 ×${format(s.fractionsTotal.add(1).pow(FRACTION_COUNT_EXPONENT), 1)}<br>`
-      + `有理数の拡張 ${s.rationals} 回`;
+      + `得られる分数の指数 ${fractionPower(s).toFixed(2)}（累計の分数にも比例）<br>有理数の拡張 ${s.rationals} 回`;
     // 配分（確定前の下書きがあればそれを見せる）
     const draft = this.allocDraft ?? s.alloc;
     const used = draft.reduce((a, b) => a + b, 0);
@@ -1129,7 +1129,7 @@ export class UI {
     const effects = [
       (lg) => `得られる整数 ×${format(Big.fromLog10(lg), 1)}`,
       (lg) => `負のエネルギーの効き目 ×${format(Big.fromLog10(lg), 1)}`,
-      (lg) => `得られる分数 ×${format(Big.fromLog10(lg), 2)}`,
+      (lg) => `指数 +${lg.toFixed(2)}`,
     ];
     this.allocEls.forEach((el, i) => {
       el.num.textContent = `${draft[i]}/${d}`;

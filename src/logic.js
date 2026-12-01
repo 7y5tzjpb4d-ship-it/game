@@ -19,8 +19,8 @@ import {
   HALF_DIGITS_POWER, HALF_DIGITS_SOFTCAP_SLOPE,
   RATIONAL_LOG10, FRACTION_GAIN_STEP, FRACTION_GAIN_POWER, FRACTION_COUNT_EXPONENT, FRACTION_NEG_BONUS, ALLOC_BASE, ALLOC_POWER,
   ALLOC_TARGETS, FRACTION_UPGRADES, KEEP_AUTO_INT_UPGRADES, START_INTEGERS, FRAC_DIGITS1_POWER, FRAC_DIGITS2_POWER,
-  FRAC_NEG1_BONUS, SOFTCAP_UP_START, FRAC_GAIN1_MULT, FRAC_GAIN2_MULT, RESEARCH, RATIO_RESEARCH_MULT, REDUCE_MULT,
-  COMMON_MULT, CONTINUED_MULT, REPEATING_MULT, PROOFS3, SHORT_FACTORY_LIMIT, SHORT_FACTORY_REWARD, NO_THEOREM_REWARD,
+  FRAC_NEG1_BONUS, SOFTCAP_UP_START, FRAC_GAIN1_POWER, FRAC_GAIN2_POWER, FRACTION_SELF_EXPONENT, RESEARCH, RATIO_RESEARCH_MULT, REDUCE_POWER,
+  COMMON_MULT, CONTINUED_MULT, REPEATING_POWER, PROOFS3, SHORT_FACTORY_LIMIT, SHORT_FACTORY_REWARD, NO_THEOREM_POWER,
   LAYER4_FRACTIONS,
 } from './data.js';
 
@@ -1122,16 +1122,22 @@ export function canRationalExpand(state) {
 
 export function fractionGain(state, force = false) {
   if (!force && !canRationalExpand(state)) return ZERO;
-  // 整数の桁数が 1e300 を超えた分に対して多項式で増える（超えすぎても得は大きくなりすぎない）
+  // 整数の桁数が 1e300 を超えた分に対して多項式で増え、累計の分数に比例して増える
   const over = Math.max(0, state.integers.log10() - RATIONAL_LOG10);
-  let lg = FRACTION_GAIN_POWER * Math.log10(1 + over / FRACTION_GAIN_STEP);
-  lg += allocLog(state, 2);
-  if (hasFrac(state, 'fracGain1')) lg += Math.log10(FRAC_GAIN1_MULT);
-  if (hasFrac(state, 'fracGain2')) lg += Math.log10(FRAC_GAIN2_MULT);
-  if (state.research?.done?.reduce) lg += Math.log10(REDUCE_MULT);
-  if (state.research?.done?.repeating) lg += Math.log10(REPEATING_MULT);
-  if (proven3(state, 'noTheorem')) lg += Math.log10(NO_THEOREM_REWARD);
+  let lg = fractionPower(state) * Math.log10(1 + over / FRACTION_GAIN_STEP);
+  lg += FRACTION_SELF_EXPONENT * state.fractionsTotal.add(1).log10();
   return Big.fromLog10(lg).floor().max(1);
+}
+
+// 得られる分数の指数
+export function fractionPower(state) {
+  let p = FRACTION_GAIN_POWER + allocLog(state, 2);
+  if (hasFrac(state, 'fracGain1')) p += FRAC_GAIN1_POWER;
+  if (hasFrac(state, 'fracGain2')) p += FRAC_GAIN2_POWER;
+  if (state.research?.done?.reduce) p += REDUCE_POWER;
+  if (state.research?.done?.repeating) p += REPEATING_POWER;
+  if (proven3(state, 'noTheorem')) p += NO_THEOREM_POWER;
+  return p;
 }
 
 // 第 2 層（と第 1 層）の進行をリセットする。第 3 層の今の周のやり直し
