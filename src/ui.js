@@ -3,7 +3,7 @@ import { Big, format } from './big.js';
 import {
   TIERS, UPGRADES, REPEATABLES, PROOFS, PROOFS2, CARRY_LOG10, HCN, EXPAND_DIGITS, FEW_TOOLS_LIMIT,
   FACTORY, INTEGER_UPGRADES, LAYER3_INTEGERS, INTEGER_REPEATABLES, NEG_SOFTCAP,
-  ALLOC_TARGETS, FRACTION_UPGRADES, FRACTION_BRANCHES, RESEARCH, PROOFS3, LAYER4_FRACTIONS, RATIONAL_LOG10,
+  ALLOC_TARGETS, FRACTION_COUNT_EXPONENT, FRACTION_UPGRADES, FRACTION_BRANCHES, RESEARCH, PROOFS3, LAYER4_FRACTIONS, RATIONAL_LOG10,
 } from './data.js';
 import {
   tierCost, bulkCost, tierMult, tierProduction, countPerSec, isTierUnlocked, maxAffordable,
@@ -1108,7 +1108,7 @@ export class UI {
     const s = this.state;
     const d = denominator(s);
     $('#fractions').textContent = format(s.fractions);
-    $('#fractions-sub').innerHTML = `累計 ${format(s.fractionsTotal)} 分数 → 数の生産 ×${format(s.fractionsTotal.add(1).pow(3), 1)}<br>`
+    $('#fractions-sub').innerHTML = `累計 ${format(s.fractionsTotal)} 分数 → 数の生産 ×${format(s.fractionsTotal.add(1).pow(FRACTION_COUNT_EXPONENT), 1)}<br>`
       + `有理数の拡張 ${s.rationals} 回`;
     // 配分（確定前の下書きがあればそれを見せる）
     const draft = this.allocDraft ?? s.alloc;

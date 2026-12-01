@@ -807,7 +807,7 @@ body[data-layer="3"] .bar-fill { border-radius: 0; }
 .research-item.done { opacity: 0.6; }
 .research-item.running { border-color: var(--gene); }
 .research-item .buy,
-.frac-node .buy { width: 92px; min-height: 44px; font-size: 13px; }
+.frac-node .buy { width: 104px; min-height: 44px; font-size: 12px; white-space: nowrap; letter-spacing: -0.02em; }
 .research-item,
 .frac-node { padding: 8px 10px; }
 

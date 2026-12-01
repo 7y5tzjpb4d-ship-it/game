@@ -207,11 +207,13 @@ for (;;) {
     }
     if (canRationalExpand(state)) {
       // 人の判断をまねる：得られる分数が、この周の最後の 2 割の時間で 1 割も増えていなければ拡張する
+      // 分数の桁の大きさに左右されないよう、整数の超過分の伸び（1 + 超過 / 100）で判断する
       const g = fractionGain(state);
-      hist.push([t, g.log10()]);
+      const base = Math.log10(1 + Math.max(0, state.integers.log10() - 300) / 100);
+      hist.push([t, base]);
       while (hist.length > 1 && hist[1][0] <= t * 0.8) hist.shift();
-      const grew = g.log10() - hist[0][1];
-      if ((t > 600 && hist[0][0] <= t * 0.8 && grew < Math.log10(1.1)) || t > 12 * 3600) {
+      const grew = base - hist[0][1];
+      if ((t > 600 && hist[0][0] <= t * 0.8 && grew < Math.log10(1.05)) || t > 12 * 3600) {
         rationalRuns += 1;
         runPeak = rationalRuns === 1 ? 0 : peak;
         rationalExpand(state);

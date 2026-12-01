@@ -532,7 +532,7 @@ test('比の配分：分母は 3 から始まり、変えると第 3 層の周�
 test('分数の強化：分母が増え、配分に足される', () => {
   const s = readyForRational();
   rationalExpand(s);
-  s.fractions = Big.from(100);
+  s.fractions = Big.from('1e70');
   assert.ok(!buyFracUpgrade(s, 'denom1'), '前提が必要');
   assert.ok(buyFracUpgrade(s, 'fracDigits1'));
   assert.ok(buyFracUpgrade(s, 'denom1'));
@@ -553,7 +553,7 @@ test('自動の継承と定理の継承', () => {
 test('研究：1 つずつ進み、時間がたつと完成する', () => {
   const s = readyForRational();
   rationalExpand(s);
-  s.fractions = Big.from(100);
+  s.fractions = Big.from('1e90');
   assert.ok(startResearch(s, 'basics'));
   assert.ok(!startResearch(s, 'ratio'), '同時に 2 つは進められない');
   const r = RESEARCH.find((x) => x.id === 'basics');
@@ -597,7 +597,7 @@ test('定理なし：第 1・2 層の証明の効果が消える', () => {
 
 test('第 4 層の入口は分数と有理数の証明 3 つ', () => {
   const s = newGame();
-  s.fractions = Big.from('1e7');
+  s.fractions = Big.from('1e501');
   assert.ok(!canReachLayer4(s));
   for (const p of PROOFS3) s.proofs3[p.id] = true;
   assert.ok(canReachLayer4(s));
@@ -606,7 +606,7 @@ test('第 4 層の入口は分数と有理数の証明 3 つ', () => {
 test('セーブの往復（第 3 層）', () => {
   const s = readyForRational();
   rationalExpand(s);
-  s.fractions = Big.from(500);
+  s.fractions = Big.from('5e100');
   s.fracUpgrades.fracDigits1 = true;
   s.fracUpgrades.denom1 = true;
   s.alloc = [2, 1, 1];
@@ -615,7 +615,7 @@ test('セーブの往復（第 3 層）', () => {
   s.research.done.basics = true;
   s.proofs3.evenRatio = true;
   const t = deserialize(serialize(s));
-  assert.equal(t.fractions.toNumber(), 500);
+  assert.equal(t.fractions.cmp('5e100'), 0);
   assert.ok(t.fracUpgrades.denom1);
   assert.equal(t.research.current, 'ratio');
   assert.equal(t.research.progress, 123);
