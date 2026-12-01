@@ -608,6 +608,10 @@ export class UI {
       this.state.autoFactory = !this.state.autoFactory;
       this.render();
     });
+    $('#auto-int-up-toggle').addEventListener('click', () => {
+      this.state.autoIntUpgrades = !this.state.autoIntUpgrades;
+      this.render();
+    });
     $('#proofs3').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-proof3]');
       if (!btn) return;
@@ -1223,6 +1227,7 @@ export class UI {
     this.researchEls.forEach(({ li, r, time, bar: rb, fill, buy }) => {
       const st = researchState(s, r);
       li.classList.toggle('done', st === 'done');
+      li.classList.toggle('locked', st === 'locked');
       li.classList.toggle('running', st === 'running');
       rb.classList.toggle('hidden', st !== 'running');
       if (st === 'running') {
@@ -1230,11 +1235,13 @@ export class UI {
         time.textContent = `研究中：残り ${fmtTime(researchRemaining(s))}`;
         fill.style.width = `${Math.min(100, (s.research.progress / total) * 100)}%`;
       } else {
-        time.textContent = st === 'done' ? '完成' : `所要 ${fmtTime(r.hours * 3600)}`;
+        time.textContent = st === 'done' ? '完成'
+          : st === 'locked' ? `必要：有理数の証明「${PROOFS3.find((p) => p.id === r.proof3).name}」（所要 ${fmtTime(r.hours * 3600)}）`
+            : `所要 ${fmtTime(r.hours * 3600)}`;
       }
       buy.classList.toggle('hidden', st === 'done' || st === 'running');
       buy.classList.toggle('cant', st !== 'affordable');
-      buy.textContent = st === 'busy' ? '順番待ち' : `${format(r.cost)} 分数`;
+      buy.textContent = st === 'busy' ? '順番待ち' : st === 'locked' ? '未解放' : `${format(r.cost)} 分数`;
     });
 
     this.fracEls.forEach(({ li, buy, u }) => {
@@ -1248,6 +1255,10 @@ export class UI {
     tf.classList.toggle('hidden', !hasFrac(s, 'autoFactory'));
     tf.classList.toggle('on', s.autoFactory);
     tf.textContent = `工場の自動化 ${s.autoFactory ? 'ON' : 'OFF'}`;
+    const ti = $('#auto-int-up-toggle');
+    ti.classList.toggle('hidden', !hasFrac(s, 'autoIntUpgrades'));
+    ti.classList.toggle('on', s.autoIntUpgrades);
+    ti.textContent = `整数の強化の自動化 ${s.autoIntUpgrades ? 'ON' : 'OFF'}`;
 
     const goal = Big.from(LAYER4_FRACTIONS);
     $('#layer4-text').textContent = `所持している分数 ${format(s.fractions)} / ${format(goal)}　有理数の証明 ${proven3Count(s)} / ${PROOFS3.length}`;

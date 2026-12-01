@@ -624,6 +624,31 @@ test('定理なし：第 1・2 層の証明の効果が消える', () => {
   assert.ok(!proven(s, 'primeTheorem'));
 });
 
+test('後半の研究は、有理数の証明を完成させると始められる', () => {
+  const s = readyForRational();
+  rationalExpand(s);
+  s.fractions = Big.from('1e100');
+  for (const r of RESEARCH) if (!r.proof3) s.research.done[r.id] = true;
+  assert.ok(!startResearch(s, 'continued'), '偏りのない比がないと連分数は始められない');
+  s.proofs3.evenRatio = true;
+  assert.ok(startResearch(s, 'continued'));
+});
+
+test('整数の強化の自動化：整数の強化と繰り返し強化を自動で買う', () => {
+  const s = readyForRational();
+  rationalExpand(s);
+  s.fracUpgrades = { keepAuto: true, keepTheorems: true, startIntegers: true, autoFactory: true, autoIntUpgrades: true };
+  s.integers = Big.from('1e30');
+  tick(s, 1);
+  assert.ok(s.integerUpgrades.expandBoost && s.integerUpgrades.keepProofs, '整数の強化を買う');
+  assert.ok(intLevel(s, 'factoryDouble') > 0, '繰り返し強化を買う');
+  s.autoIntUpgrades = false;
+  const lv = intLevel(s, 'factoryDouble');
+  s.integers = Big.from('1e60');
+  tick(s, 1);
+  assert.equal(intLevel(s, 'factoryDouble'), lv, 'OFF のときは買わない');
+});
+
 test('第 4 層の入口は分数と有理数の証明 3 つ', () => {
   const s = newGame();
   s.fractions = Big.from('1e501');
