@@ -113,6 +113,7 @@ export function newGame() {
     negEnergy: ZERO,
     autoExpand: true,
     factoryBuyMode: 'one',
+    intRepeatBuyMode: 'max',
     seenTabs: {},
     // 第 3 層（有理数の拡張でもリセットされない）
     fractions: ZERO,
@@ -199,6 +200,7 @@ export function deserialize(text) {
   state.negEnergy = Big.from(raw.negEnergy);
   state.autoExpand = raw.autoExpand !== false;
   state.factoryBuyMode = raw.factoryBuyMode === 'max' ? 'max' : 'one';
+  state.intRepeatBuyMode = raw.intRepeatBuyMode === 'one' ? 'one' : 'max';
   state.proof2 = PROOFS2.some((p) => p.id === raw.proof2) ? raw.proof2 : null;
   state.proofs2 = {};
   for (const p of PROOFS2) if (raw.proofs2?.[p.id]) state.proofs2[p.id] = true;
@@ -942,6 +944,33 @@ export function buyIntegerRepeatable(state, id) {
   state.integers = state.integers.sub(cost).max(ZERO);
   state.integerLevels[id] = intLevel(state, id) + 1;
   return true;
+}
+
+// 整数の繰り返し強化をまとめて買うときの数と合計の値段（等比数列の和）
+export function integerRepeatableMax(state, id) {
+  const r = INTEGER_REPEATABLES.find((x) => x.id === id);
+  if (!r) return { n: 0, cost: ZERO };
+  const g = r.growth;
+  const lg = Math.log10(g);
+  const c0 = integerRepeatableCost(r, intLevel(state, id));
+  if (state.integers.lt(c0)) return { n: 0, cost: c0 };
+  const total = (k) => {
+    const kl = k * lg;
+    const geo = kl > 15 ? kl : Math.log10(Math.expm1(kl * Math.LN10));
+    return Big.fromLog10(c0.log10() + geo - Math.log10(g - 1));
+  };
+  const l = state.integers.log10() + Math.log10(g - 1) - c0.log10();
+  let n = Math.max(1, Math.floor((l > 15 ? l : Math.log10(1 + 10 ** l)) / lg));
+  while (n > 1 && total(n).gt(state.integers)) n--;
+  return { n, cost: total(n) };
+}
+
+export function buyIntegerRepeatableMax(state, id) {
+  const { n, cost } = integerRepeatableMax(state, id);
+  if (n <= 0 || state.integers.lt(cost)) return 0;
+  state.integers = state.integers.sub(cost).max(ZERO);
+  state.integerLevels[id] = intLevel(state, id) + n;
+  return n;
 }
 
 export function negEnergy(state) {
