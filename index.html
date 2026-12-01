@@ -15,7 +15,7 @@
   <title>数の地平</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Zen+Kaku+Gothic+New:wght@400;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Zen+Kaku+Gothic+New:wght@400;700&family=IBM+Plex+Mono:wght@500;600&family=Shippori+Mincho:wght@500;700&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-layer="1">
@@ -46,6 +46,16 @@
         <div class="proof-banner-actions">
           <span class="proof2-note">目標に届くと自動で完成する</span>
           <button type="button" class="proof-abandon" id="proof2-abandon">やめる</button>
+        </div>
+      </div>
+      <div class="proof-banner proof3-banner hidden" id="proof3-banner">
+        <div class="proof-banner-title">有理数の証明中：<span id="proof3-banner-name"></span></div>
+        <div class="proof-banner-rule" id="proof3-banner-rule"></div>
+        <div class="goal-text" id="proof3-banner-text"></div>
+        <div class="bar"><div class="bar-fill" id="proof3-banner-bar"></div></div>
+        <div class="proof-banner-actions">
+          <span class="proof2-note">目標に届くと自動で完成する</span>
+          <button type="button" class="proof-abandon" id="proof3-abandon">やめる</button>
         </div>
       </div>
       <div class="goal" id="goal">
@@ -141,7 +151,42 @@
         <div class="expand-desc">整数を貯め、整数の証明を 4 つ完成させると、数の世界を「有理数」へ広げられる。</div>
         <div class="goal-text" id="layer3-text"></div>
         <div class="bar"><div class="bar-fill" id="layer3-bar"></div></div>
-        <button type="button" class="expand-btn" disabled>第 3 層は準備中</button>
+        <button type="button" class="expand-btn" id="layer3-btn" disabled>拡張する</button>
+      </div>
+    </section>
+
+    <!-- 分数（第 3 層） -->
+    <section class="panel" data-panel="fractions">
+      <div class="genes-head">
+        <div class="genes-count"><span id="fractions">0</span> 分数</div>
+        <div class="genes-sub" id="fractions-sub"></div>
+      </div>
+      <h2>比の配分</h2>
+      <p class="note">分母の数だけある目盛りを 3 か所に割り振る。目盛りが多いほど効き目が上がるが、1 か所に集めるほど 1 目盛りあたりの伸びは鈍る。<b>配分を変えると第 3 層の今の周がやり直しになる</b>（整数・工場・整数の強化がリセットされ、分数はもらえない）。</p>
+      <div class="alloc">
+        <div class="alloc-bar" id="alloc-bar"></div>
+        <ul class="alloc-list" id="alloc-list"></ul>
+        <div class="alloc-foot">
+          <span id="alloc-left"></span>
+          <button type="button" id="alloc-reset">元に戻す</button>
+          <button type="button" class="alloc-apply" id="alloc-apply">配分を確定する</button>
+        </div>
+      </div>
+      <h2>研究</h2>
+      <p class="note">分数を払って始めると、時間がたつと完成する（閉じていても進む）。同時に進められるのは 1 つだけ。</p>
+      <ul class="research" id="research"></ul>
+      <h2>分数の強化</h2>
+      <div class="toolbar toggles">
+        <button type="button" class="toggle hidden" id="auto-factory-toggle">工場の自動化 ON</button>
+      </div>
+      <div class="frac-tree" id="frac-tree"></div>
+      <h2>次の層へ</h2>
+      <div class="expand" id="layer4">
+        <div class="expand-title">拡張：実数</div>
+        <div class="expand-desc">分数を貯め、有理数の証明を 3 つ完成させると、数の世界を「実数」へ広げられる。</div>
+        <div class="goal-text" id="layer4-text"></div>
+        <div class="bar"><div class="bar-fill" id="layer4-bar"></div></div>
+        <button type="button" class="expand-btn" disabled>第 4 層は準備中</button>
       </div>
     </section>
 
@@ -153,6 +198,11 @@
         <h2>整数の証明</h2>
         <p class="note">開始すると第 1 層がリセットされ（整数はもらえません）、制約付きで第 1 層を遊び直します。所持している桁が目標に届くと自動で完成し、定理が手に入って、通常の拡張と同じだけ整数ももらえます。4 つとも挑戦できます。</p>
         <ul class="proofs" id="proofs2"></ul>
+      </div>
+      <div class="hidden" id="proofs3-section">
+        <h2>有理数の証明</h2>
+        <p class="note">開始すると第 3 層の今の周がやり直しになり（分数はもらえません）、制約付きで第 1・2 層を遊び直します。所持している整数が目標に届くと自動で完成し、定理が手に入って、通常の有理数の拡張と同じだけ分数ももらえます。</p>
+        <ul class="proofs" id="proofs3"></ul>
       </div>
     </section>
 
@@ -179,6 +229,7 @@
     <button type="button" class="active" data-tab="count"><span class="tab-icon">Σ</span>数える</button>
     <button type="button" class="hidden" data-tab="digits"><span class="tab-icon">0</span>桁</button>
     <button type="button" class="hidden" data-tab="integers"><span class="tab-icon">−</span>整数</button>
+    <button type="button" class="hidden" data-tab="fractions"><span class="tab-icon">½</span>分数</button>
     <button type="button" class="hidden" data-tab="proofs"><span class="tab-icon">∴</span>証明</button>
     <button type="button" data-tab="settings"><span class="tab-icon">⚙&#xFE0E;</span>設定</button>
   </nav>

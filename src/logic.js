@@ -650,6 +650,7 @@ export function tick(state, dt) {
     autoBuyFactory(state);
     if (proof3GoalReached(state) && !state.proof && !state.proof2) {
       // 有理数の証明は目標に届いたら自動で完成させる
+      state.lastProof3 = state.proof3;
       state.lastRationalGain = completeProof3(state);
       return 0;
     }

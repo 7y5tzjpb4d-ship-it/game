@@ -1,5 +1,5 @@
 import { format } from './big.js';
-import { OFFLINE_CAP_SEC } from './data.js';
+import { OFFLINE_CAP_SEC, PROOFS3, RESEARCH } from './data.js';
 import { newGame, serialize, deserialize, tick, advance } from './logic.js';
 import { UI } from './ui.js';
 
@@ -78,7 +78,10 @@ class Game {
       const result = carries > 0
         ? `${carries} 回繰り上がり、桁 +${format(this.state.digitsTotal.sub(before))}`
         : `数 +${format(this.state.runTotal.sub(beforeTotal))}`;
-      this.ui.toast(`離れていた ${fmtDuration(sec)}${capped}の間に\n${result}`, 4000);
+      const done = RESEARCH.find((x) => x.id === this.state.lastResearchDone);
+      const research = done ? `\n研究「${done.name}」が完成` : '';
+      this.state.lastResearchDone = null;
+      this.ui.toast(`離れていた ${fmtDuration(sec)}${capped}の間に\n${result}${research}`, 4000);
     }
   }
 
@@ -110,7 +113,20 @@ class Game {
       }
       // 自動の繰り上がり・拡張が続けて起きるときは、トーストを 20 秒に 1 回までに間引く
       const quiet = now - this.lastAutoToast < AUTO_TOAST_GAP_MS;
-      if (this.state.lastExpandGain) {
+      if (this.state.lastRationalGain) {
+        // 有理数の証明の完成は間引かずに必ず知らせる
+        const p = PROOFS3.find((x) => x.id === this.state.lastProof3);
+        this.ui.toast(`有理数の証明が完成！ 定理「${p?.name ?? ''}」\n${p?.reward ?? ''}\n分数 +${format(this.state.lastRationalGain)}`, 4500);
+        this.lastAutoToast = now;
+        this.state.lastRationalGain = null;
+        this.state.lastProof3 = null;
+        this.state.lastExpandGain = null;
+      } else if (this.state.lastResearchDone) {
+        const r = RESEARCH.find((x) => x.id === this.state.lastResearchDone);
+        this.ui.toast(`研究「${r?.name ?? ''}」が完成！\n${r?.desc ?? ''}`, 4000);
+        this.lastAutoToast = now;
+        this.state.lastResearchDone = null;
+      } else if (this.state.lastExpandGain) {
         if (!quiet) {
           this.ui.toast(`自動拡張！ 整数 +${format(this.state.lastExpandGain)}`);
           this.lastAutoToast = now;
