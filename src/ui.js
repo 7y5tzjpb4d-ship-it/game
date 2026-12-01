@@ -3,6 +3,7 @@ import { Big, format } from './big.js';
 import {
   TIERS, UPGRADES, REPEATABLES, PROOFS, PROOFS2, CARRY_LOG10, HCN, EXPAND_DIGITS, FEW_TOOLS_LIMIT,
   FACTORY, INTEGER_UPGRADES, LAYER3_INTEGERS, INTEGER_REPEATABLES, NEG_SOFTCAP,
+  ALLOC_TARGETS, FRACTION_COUNT_EXPONENT, FRACTION_UPGRADES, FRACTION_BRANCHES, RESEARCH, PROOFS3, LAYER4_FRACTIONS, RATIONAL_LOG10,
 } from './data.js';
 import {
   tierCost, bulkCost, tierMult, tierProduction, countPerSec, isTierUnlocked, maxAffordable,
@@ -16,12 +17,15 @@ import {
   negCountLog, negDigitLog, integerUpgradeState, buyIntegerUpgrade,
   proofs2Available, proven2, proven2Count, inProof2, activeProof2, startProof2, abandonProof2,
   intLevel, integerRepeatableCost, buyIntegerRepeatable, expandNegExponent, buyFactoryMax, negEnergy, negEffectLog,
+  hasFrac, proven3, proven3Count, inProof3, activeProof3, denominator, allocLog, canChangeAlloc, setAlloc,
+  canRationalExpand, fractionGain, rationalExpand, layer3Visible, fracUpgradeState, buyFracUpgrade,
+  researchState, startResearch, fractionPower, researchRemaining, proofs3Available, startProof3, abandonProof3,
 } from './logic.js';
 
 const $ = (sel) => document.querySelector(sel);
 
 // タブが属する層（テーマの切り替えに使う）。ここにないタブは今いる層のテーマ
-const TAB_LAYER = { count: '1', digits: '1', proofs: '1', integers: '2' };
+const TAB_LAYER = { count: '1', digits: '1', proofs: '1', integers: '2', fractions: '3' };
 
 function fmtTime(sec) {
   sec = Math.floor(sec);
@@ -47,6 +51,11 @@ export class UI {
     this.buildFactory();
     this.buildIntegerUpgrades();
     this.buildIntegerRepeatables();
+    this.buildProofs3();
+    this.buildAlloc();
+    this.buildResearch();
+    this.buildFracTree();
+    this.allocDraft = null;
     this.bindEvents();
   }
 
@@ -231,6 +240,101 @@ export class UI {
     });
   }
 
+  buildProofs3() {
+    const list = $('#proofs3');
+    list.innerHTML = '';
+    this.proof3Els = PROOFS3.map((p) => {
+      const li = document.createElement('li');
+      li.className = 'proof';
+      li.innerHTML = `
+        <div class="proof-head">
+          <span class="proof-name">${p.name}</span>
+          <span class="proof-status"></span>
+        </div>
+        <div class="proof-line"><b>制約</b>　${p.rule}</div>
+        <div class="proof-line"><b>目標</b>　所持している整数 1e${p.goal}</div>
+        <div class="proof-line"><b>定理</b>　${p.reward}</div>
+        <button type="button" class="proof-start" data-proof3="${p.id}">挑戦する</button>`;
+      list.appendChild(li);
+      return { li, status: li.querySelector('.proof-status'), btn: li.querySelector('.proof-start'), p };
+    });
+  }
+
+  buildAlloc() {
+    const list = $('#alloc-list');
+    list.innerHTML = '';
+    this.allocEls = ALLOC_TARGETS.map((t, i) => {
+      const li = document.createElement('li');
+      li.className = 'alloc-row';
+      li.innerHTML = `
+        <div class="alloc-swatch"></div>
+        <div class="alloc-info">
+          <div class="alloc-name">${t.name}</div>
+          <div class="alloc-effect"></div>
+        </div>
+        <button type="button" class="alloc-step" data-alloc="${i}" data-step="-1">−</button>
+        <span class="alloc-num"></span>
+        <button type="button" class="alloc-step" data-alloc="${i}" data-step="1">＋</button>`;
+      list.appendChild(li);
+      return {
+        effect: li.querySelector('.alloc-effect'),
+        num: li.querySelector('.alloc-num'),
+        minus: li.querySelector('[data-step="-1"]'),
+        plus: li.querySelector('[data-step="1"]'),
+      };
+    });
+  }
+
+  buildResearch() {
+    const list = $('#research');
+    list.innerHTML = '';
+    this.researchEls = RESEARCH.map((r) => {
+      const li = document.createElement('li');
+      li.className = 'research-item';
+      li.innerHTML = `
+        <div class="research-body">
+          <div class="research-name">${r.name}</div>
+          <div class="research-desc">${r.desc}</div>
+          <div class="research-time"></div>
+          <div class="bar hidden"><div class="bar-fill"></div></div>
+        </div>
+        <button type="button" class="buy" data-research="${r.id}"></button>`;
+      list.appendChild(li);
+      return {
+        li, r,
+        time: li.querySelector('.research-time'),
+        bar: li.querySelector('.bar'),
+        fill: li.querySelector('.bar-fill'),
+        buy: li.querySelector('.buy'),
+      };
+    });
+  }
+
+  buildFracTree() {
+    const tree = $('#frac-tree');
+    tree.innerHTML = '';
+    this.fracEls = [];
+    for (const b of FRACTION_BRANCHES) {
+      const div = document.createElement('div');
+      div.className = 'frac-branch';
+      div.innerHTML = `<div class="frac-branch-name">${b.name}</div><ul class="frac-branch-list"></ul>`;
+      const ul = div.querySelector('ul');
+      for (const u of FRACTION_UPGRADES.filter((x) => x.branch === b.id)) {
+        const li = document.createElement('li');
+        li.className = 'frac-node';
+        li.innerHTML = `
+          <div class="upgrade-body">
+            <div class="upgrade-name">${u.name}</div>
+            <div class="upgrade-desc">${u.desc}</div>
+          </div>
+          <button type="button" class="buy" data-frac="${u.id}"></button>`;
+        ul.appendChild(li);
+        this.fracEls.push({ li, buy: li.querySelector('.buy'), u });
+      }
+      tree.appendChild(div);
+    }
+  }
+
   bindEvents() {
     // 購入ボタン：タップで 1 回、長押しで連続購入
     const tiers = $('#tiers');
@@ -381,11 +485,11 @@ export class UI {
     $('#expand-btn').addEventListener('click', () => {
       const gain = expandGain(this.state);
       if (gain.isZero() || this.state.proof) return;
-      const ok = window.confirm(this.state.expansions === 0
+      const ok = window.confirm(this.state.expansions === 0 && this.state.rationals === 0
         ? `拡張すると、数・道具・桁・桁の強化・繰り返し強化・証明がすべてリセットされます。\n代わりに「整数」を ${format(gain)} 個手に入れ、負の数の工場などに使えます。\n拡張しますか？`
         : `拡張しますか？（整数 +${format(gain)}）`);
       if (!ok) return;
-      const first = this.state.expansions === 0;
+      const first = this.state.expansions === 0 && this.state.rationals === 0;
       expand(this.state);
       this.game.save();
       this.toast(first ? `負の数の発見！\n数の世界が「整数」へ広がった。整数 +${format(gain)}` : `拡張！ 整数 +${format(gain)}`, first ? 4000 : 2500);
@@ -426,6 +530,93 @@ export class UI {
     });
     $('#auto-expand-toggle').addEventListener('click', () => {
       this.state.autoExpand = !this.state.autoExpand;
+      this.render();
+    });
+
+    $('#layer3-btn').addEventListener('click', () => {
+      const gain = fractionGain(this.state);
+      if (gain.isZero()) return;
+      const first = this.state.rationals === 0;
+      const ok = window.confirm(first
+        ? `有理数へ拡張すると、第 1 層と第 2 層（整数・工場・負のエネルギー・整数の強化・整数の証明を含む）がすべてリセットされます。\n代わりに「分数」を ${format(gain)} 個手に入れ、比の配分・研究・分数の強化に使えます。\n拡張しますか？`
+        : `有理数へ拡張しますか？（分数 +${format(gain)}）\n第 1・2 層がリセットされます。`);
+      if (!ok) return;
+      rationalExpand(this.state);
+      this.allocDraft = null;
+      this.game.save();
+      this.toast(first ? `分数の発見！\n数の世界が「有理数」へ広がった。分数 +${format(gain)}` : `有理数の拡張！ 分数 +${format(gain)}`, first ? 4000 : 2500);
+      this.showTab(first ? 'fractions' : 'count');
+    });
+    $('#alloc-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-alloc]');
+      if (!btn || !canChangeAlloc(this.state)) return;
+      const i = Number(btn.dataset.alloc);
+      const step = Number(btn.dataset.step);
+      const draft = this.allocDraft ?? [...this.state.alloc];
+      const left = denominator(this.state) - draft.reduce((a, b) => a + b, 0);
+      if (step < 0 && draft[i] <= 0) return;
+      if (step > 0 && left <= 0) return;
+      draft[i] += step;
+      this.allocDraft = draft;
+      this.render();
+    });
+    $('#alloc-reset').addEventListener('click', () => {
+      this.allocDraft = null;
+      this.render();
+    });
+    $('#alloc-apply').addEventListener('click', () => {
+      const d = this.allocDraft;
+      if (!d) return;
+      const ok = window.confirm(`配分を ${d.join(' : ')} に変えますか？\n第 3 層の今の周がやり直しになります（整数・工場・負のエネルギー・整数の強化がリセットされ、分数はもらえません）。`);
+      if (!ok) return;
+      if (setAlloc(this.state, d)) {
+        this.allocDraft = null;
+        this.game.save();
+        this.toast('配分を変えた。第 3 層の周をやり直す');
+      }
+      this.render();
+    });
+    $('#research').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-research]');
+      if (!btn) return;
+      if (startResearch(this.state, btn.dataset.research)) {
+        this.game.save();
+        this.render();
+      }
+    });
+    $('#frac-tree').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-frac]');
+      if (!btn) return;
+      if (buyFracUpgrade(this.state, btn.dataset.frac)) {
+        this.allocDraft = null;
+        this.game.save();
+        this.render();
+      }
+    });
+    $('#auto-factory-toggle').addEventListener('click', () => {
+      this.state.autoFactory = !this.state.autoFactory;
+      this.render();
+    });
+    $('#proofs3').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-proof3]');
+      if (!btn) return;
+      const p = PROOFS3.find((x) => x.id === btn.dataset.proof3);
+      const ok = window.confirm(
+        `有理数の証明「${p.name}」を始めますか？\n第 3 層の今の周がやり直しになり、分数はもらえません。\n制約：${p.rule}\n目標：所持している整数 1e${p.goal}`,
+      );
+      if (!ok) return;
+      if (startProof3(this.state, p.id)) {
+        this.allocDraft = null;
+        this.game.save();
+        this.showTab('count');
+      }
+    });
+    $('#proof3-abandon').addEventListener('click', () => {
+      const p = activeProof3(this.state);
+      if (!p) return;
+      if (!window.confirm(`有理数の証明「${p.name}」をやめますか？\n第 3 層の今の周がやり直しになり、分数はもらえません。`)) return;
+      abandonProof3(this.state);
+      this.game.save();
       this.render();
     });
 
@@ -520,11 +711,11 @@ export class UI {
   // 設定タブは、今いる層のテーマ
   applyTheme() {
     const active = document.querySelector('[data-tab].active')?.dataset.tab;
-    const current = this.state.expansions > 0 ? '2' : '1';
+    const current = this.state.rationals > 0 ? '3' : this.state.expansions > 0 ? '2' : '1';
     const layer = TAB_LAYER[active] ?? current;
     if (document.body.dataset.layer === layer) return;
     document.body.dataset.layer = layer;
-    const color = getComputedStyle(document.body).getPropertyValue(layer === '2' ? '--surface' : '--frame-dark').trim();
+    const color = getComputedStyle(document.body).getPropertyValue(layer === '1' ? '--frame-dark' : layer === '2' ? '--surface' : '--bg').trim();
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color || '#1f3a2e');
   }
 
@@ -565,7 +756,13 @@ export class UI {
     if (document.querySelector('[data-panel="integers"]').classList.contains('active')) this.renderIntegers();
 
     const proofsTab = document.querySelector('[data-tab="proofs"]');
-    proofsTab.classList.toggle('hidden', !this.tabSeen('proofs', proofsAvailable(s) || proofs2Available(s)));
+    const fracTab = document.querySelector('[data-tab="fractions"]');
+    fracTab.classList.toggle('hidden', !this.tabSeen('fractions', s.rationals > 0));
+    fracTab.classList.toggle('badge', s.rationals > 0 && !s.research.current
+      && RESEARCH.some((r) => researchState(s, r) === 'affordable'));
+    if (document.querySelector('[data-panel="fractions"]').classList.contains('active')) this.renderFractions();
+
+    proofsTab.classList.toggle('hidden', !this.tabSeen('proofs', proofsAvailable(s) || proofs2Available(s) || proofs3Available(s)));
     proofsTab.classList.toggle('badge', proofsAvailable(s) && !s.proof && PROOFS.some((p) => !proven(s, p.id) && proofUnlocked(s, p.id)) && provenCount(s) === 0);
 
     if (document.querySelector('[data-panel="digits"]').classList.contains('active')) this.renderDigits();
@@ -601,6 +798,15 @@ export class UI {
 
   renderProofBanner() {
     const s = this.state;
+    const p3 = activeProof3(s);
+    $('#proof3-banner').classList.toggle('hidden', !p3);
+    if (p3) {
+      $('#proof3-banner-name').textContent = p3.name;
+      $('#proof3-banner-rule').textContent = `制約：${p3.rule}`;
+      const l3 = Math.max(0, s.integers.add(1).log10());
+      $('#proof3-banner-text').textContent = `所持している整数 ${format(s.integers)} / 1e${p3.goal}`;
+      $('#proof3-banner-bar').style.width = `${Math.min(100, (l3 / p3.goal) * 100)}%`;
+    }
     const p2 = activeProof2(s);
     $('#proof2-banner').classList.toggle('hidden', !p2);
     if (p2) {
@@ -623,11 +829,23 @@ export class UI {
 
   renderProofs() {
     const s = this.state;
+    const show3 = proofs3Available(s);
+    $('#proofs3-section').classList.toggle('hidden', !show3);
+    if (show3) {
+      this.proof3Els.forEach(({ li, status, btn, p }) => {
+        const done = proven3(s, p.id);
+        const active = inProof3(s, p.id);
+        li.classList.toggle('proven', done);
+        li.classList.toggle('active', active);
+        status.textContent = done ? '完成' : active ? '挑戦中' : '挑戦できる';
+        btn.classList.toggle('hidden', done || active || !!s.proof3 || !!s.proof2 || !!s.proof);
+      });
+    }
     const show2 = proofs2Available(s);
     $('#proofs2-section').classList.toggle('hidden', !show2);
     if (show2) {
       this.proof2Els.forEach(({ li, status, btn, p }) => {
-        const done = proven2(s, p.id);
+        const done = !!s.proofs2[p.id];
         const active = inProof2(s, p.id);
         li.classList.toggle('proven', done);
         li.classList.toggle('active', active);
@@ -636,7 +854,7 @@ export class UI {
       });
     }
     this.proofEls.forEach(({ li, status, btn, p }) => {
-      const done = proven(s, p.id);
+      const done = !!s.proofs[p.id];
       const active = inProof(s, p.id);
       const open = proofUnlocked(s, p.id);
       li.classList.toggle('proven', done);
@@ -873,8 +1091,91 @@ export class UI {
     t2.classList.toggle('on', s.autoExpand);
     t2.textContent = `自動拡張 ${s.autoExpand ? 'ON' : 'OFF'}`;
     const goal = Big.from(LAYER3_INTEGERS);
-    $('#layer3-text').textContent = `所持している整数 ${format(s.integers)} / ${format(goal)}　整数の証明 ${proven2Count(s)} / ${PROOFS2.length}`;
+    $('#layer3-text').textContent = s.rationals > 0
+      ? `所持している整数 ${format(s.integers)} / ${format(goal)}`
+      : `所持している整数 ${format(s.integers)} / ${format(goal)}　整数の証明 ${proven2Count(s)} / ${PROOFS2.length}`;
     $('#layer3-bar').style.width = `${Math.min(100, Math.max(0, s.integers.add(1).log10() / goal.log10()) * 100)}%`;
+    const ready3 = canRationalExpand(s);
+    $('#layer3').classList.toggle('ready', ready3);
+    const btn3 = $('#layer3-btn');
+    btn3.disabled = !ready3;
+    btn3.textContent = s.proof3 ? '有理数の証明中（目標に届くと自動で完成）'
+      : (s.proof || s.proof2) ? '証明中は拡張できない'
+        : ready3 ? `拡張する（分数 +${format(fractionGain(s))}）` : '拡張する';
+  }
+
+  renderFractions() {
+    const s = this.state;
+    const d = denominator(s);
+    $('#fractions').textContent = format(s.fractions);
+    $('#fractions-sub').innerHTML = `累計 ${format(s.fractionsTotal)} 分数 → 数の生産 ×${format(s.fractionsTotal.add(1).pow(FRACTION_COUNT_EXPONENT), 1)}<br>`
+      + `得られる分数の指数 ${fractionPower(s).toFixed(2)}（累計の分数にも比例）<br>有理数の拡張 ${s.rationals} 回`;
+    // 配分（確定前の下書きがあればそれを見せる）
+    const draft = this.allocDraft ?? s.alloc;
+    const used = draft.reduce((a, b) => a + b, 0);
+    const left = d - used;
+    const changeable = canChangeAlloc(s);
+    const bar = $('#alloc-bar');
+    const segs = [];
+    draft.forEach((n, i) => { for (let k = 0; k < n; k++) segs.push(`<div class="alloc-seg c${i}"></div>`); });
+    for (let k = 0; k < left; k++) segs.push('<div class="alloc-seg empty"></div>');
+    const html = segs.join('');
+    if (bar.dataset.html !== html) {
+      bar.innerHTML = html;
+      bar.dataset.html = html;
+    }
+    // 効き目は下書きの配分で計算して見せる
+    const preview = { ...s, alloc: draft };
+    const effects = [
+      (lg) => `得られる整数 ×${format(Big.fromLog10(lg), 1)}`,
+      (lg) => `負のエネルギーの効き目 ×${format(Big.fromLog10(lg), 1)}`,
+      (lg) => `指数 +${lg.toFixed(2)}`,
+    ];
+    this.allocEls.forEach((el, i) => {
+      el.num.textContent = `${draft[i]}/${d}`;
+      el.num.classList.toggle('changed', draft[i] !== s.alloc[i]);
+      el.effect.textContent = `${ALLOC_TARGETS[i].effect}：${effects[i](allocLog(preview, i))}`;
+      el.minus.disabled = !changeable || draft[i] <= 0;
+      el.plus.disabled = !changeable || left <= 0;
+    });
+    const dirty = !!this.allocDraft && this.allocDraft.some((n, i) => n !== s.alloc[i]);
+    $('#alloc-left').textContent = !changeable ? '「偏りのない比」の証明中は変えられない'
+      : left > 0 ? `残り ${left} 目盛り（すべて割り振ると確定できる）` : dirty ? '確定すると周がやり直しになる' : `分母 ${d}`;
+    $('#alloc-reset').disabled = !this.allocDraft;
+    $('#alloc-apply').disabled = !dirty || left !== 0;
+
+    this.researchEls.forEach(({ li, r, time, bar: rb, fill, buy }) => {
+      const st = researchState(s, r);
+      li.classList.toggle('done', st === 'done');
+      li.classList.toggle('running', st === 'running');
+      rb.classList.toggle('hidden', st !== 'running');
+      if (st === 'running') {
+        const total = r.hours * 3600;
+        time.textContent = `研究中：残り ${fmtTime(researchRemaining(s))}`;
+        fill.style.width = `${Math.min(100, (s.research.progress / total) * 100)}%`;
+      } else {
+        time.textContent = st === 'done' ? '完成' : `所要 ${fmtTime(r.hours * 3600)}`;
+      }
+      buy.classList.toggle('hidden', st === 'done' || st === 'running');
+      buy.classList.toggle('cant', st !== 'affordable');
+      buy.textContent = st === 'busy' ? '順番待ち' : `${format(r.cost)} 分数`;
+    });
+
+    this.fracEls.forEach(({ li, buy, u }) => {
+      const st = fracUpgradeState(s, u);
+      li.classList.toggle('owned', st === 'owned');
+      li.classList.toggle('locked', st === 'locked');
+      buy.classList.toggle('cant', st === 'expensive' || st === 'locked');
+      buy.textContent = st === 'owned' ? '取得済み' : `${format(u.cost)} 分数`;
+    });
+    const tf = $('#auto-factory-toggle');
+    tf.classList.toggle('hidden', !hasFrac(s, 'autoFactory'));
+    tf.classList.toggle('on', s.autoFactory);
+    tf.textContent = `工場の自動化 ${s.autoFactory ? 'ON' : 'OFF'}`;
+
+    const goal = Big.from(LAYER4_FRACTIONS);
+    $('#layer4-text').textContent = `所持している分数 ${format(s.fractions)} / ${format(goal)}　有理数の証明 ${proven3Count(s)} / ${PROOFS3.length}`;
+    $('#layer4-bar').style.width = `${Math.min(100, Math.max(0, s.fractions.add(1).log10() / goal.log10()) * 100)}%`;
   }
 
   renderStats() {
@@ -884,7 +1185,8 @@ export class UI {
       <dt>今回の周の時間</dt><dd>${fmtTime(s.runTime)}</dd>
       <dt>数の桁数</dt><dd>${countDigits(s)} 桁</dd>
       <dt>繰り上がった回数</dt><dd>${s.carries} 回</dd>
-      <dt>累計の桁</dt><dd>${format(s.digitsTotal)}</dd>`;
+      <dt>累計の桁</dt><dd>${format(s.digitsTotal)}</dd>`
+      + (s.rationals > 0 ? `<dt>有理数の拡張</dt><dd>${s.rationals} 回</dd><dt>累計の分数</dt><dd>${format(s.fractionsTotal)}</dd>` : '');
   }
 }
 

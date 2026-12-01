@@ -636,3 +636,213 @@ body[data-layer="2"] [data-panel="integers"] .genes-head {
 #proofs2 .proof.proven .proof-status { color: #e07a6e; }
 #proofs2 .proof-start { background: #e07a6e; color: #2a0f0b; }
 body[data-layer="2"] .proof2-banner { border-left-color: #c0392b !important; }
+
+/* ---------- 第 3 層：方眼紙（製図） ---------- */
+body[data-layer="3"] {
+  --bg: #f6f8f3;
+  --surface: rgba(255, 255, 255, 0.82);
+  --surface-2: #e8efe6;
+  --border: #9fb8ae;
+  --text: #22384a;            /* 製図ペンの紺 */
+  --muted: #5f7480;
+  --accent: #1f6f78;          /* 青緑のペン */
+  --accent-ink: #f6f8f3;
+  --gene: #d0681e;            /* 朱の分数 */
+  --gene-ink: #fff8f0;
+  --warn: #b8442e;
+  --disabled: #dde5dc;
+  --radius: 0;
+  --grid: rgba(46, 125, 107, 0.13);
+  --grid-major: rgba(46, 125, 107, 0.28);
+  color-scheme: light;
+  font-family: "Shippori Mincho", "Hiragino Mincho ProN", serif;
+  /* 1 mm 方眼と 5 mm ごとの太線 */
+  background:
+    repeating-linear-gradient(0deg, var(--grid-major) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(90deg, var(--grid-major) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 8px),
+    #f6f8f3;
+}
+body[data-layer="3"] .top,
+body[data-layer="3"] .tabs {
+  background: #fdfdf9;
+  border-color: var(--text);
+}
+body[data-layer="3"] .top { border-bottom: 1.5px solid var(--text); }
+body[data-layer="3"] .tabs { border-top: 1.5px solid var(--text); }
+body[data-layer="3"] .top-energy,
+body[data-layer="3"] .tier-count,
+body[data-layer="3"] .genes-count,
+body[data-layer="3"] .buy,
+body[data-layer="3"] .top-rate,
+body[data-layer="3"] .stats dd,
+body[data-layer="3"] .alloc-num {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+body[data-layer="3"] .tabs button { color: var(--muted); }
+body[data-layer="3"] .tabs button.active { color: var(--gene); }
+/* カードは製図の枠：細線と四隅のトンボ */
+body[data-layer="3"] .tier,
+body[data-layer="3"] .upgrade,
+body[data-layer="3"] .proof,
+body[data-layer="3"] .genes-head,
+body[data-layer="3"] .expand,
+body[data-layer="3"] .proof-banner,
+body[data-layer="3"] .alloc,
+body[data-layer="3"] .research-item,
+body[data-layer="3"] .frac-node {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--text);
+  border-radius: 0;
+  box-shadow: none;
+}
+body[data-layer="3"] .tier::before,
+body[data-layer="3"] .upgrade::before,
+body[data-layer="3"] .proof::before,
+body[data-layer="3"] .genes-head::before,
+body[data-layer="3"] .expand::before,
+body[data-layer="3"] .alloc::before,
+body[data-layer="3"] .research-item::before,
+body[data-layer="3"] .frac-node::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--text), var(--text)) top left / 8px 1px no-repeat,
+    linear-gradient(var(--text), var(--text)) top left / 1px 8px no-repeat,
+    linear-gradient(var(--text), var(--text)) bottom right / 8px 1px no-repeat,
+    linear-gradient(var(--text), var(--text)) bottom right / 1px 8px no-repeat;
+}
+body[data-layer="3"] .buy { border-radius: 0; }
+body[data-layer="3"] .seg,
+body[data-layer="3"] .toggle { border-radius: 0; background: #fdfdf9; }
+body[data-layer="3"] .seg button { border-radius: 0; }
+body[data-layer="3"] h2 {
+  color: var(--text);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+body[data-layer="3"] h2::after { content: ''; flex: 1; border-top: 1px dashed var(--accent); }
+body[data-layer="3"] .genes-count { color: var(--gene); }
+body[data-layer="3"] .toast { background: var(--text); color: #fdfdf9; border: none; }
+body[data-layer="3"] textarea { background: #fff; }
+body[data-layer="3"] .bar { background: var(--surface-2); border-radius: 0; }
+body[data-layer="3"] .bar-fill { border-radius: 0; }
+
+/* ---------- 分数タブ ---------- */
+.alloc {
+  padding: 12px;
+  margin-bottom: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.alloc-bar {
+  display: flex;
+  height: 22px;
+  border: 1px solid var(--text);
+  margin-bottom: 10px;
+}
+.alloc-seg {
+  flex: 1;
+  border-right: 1px solid rgba(255, 255, 255, 0.7);
+}
+.alloc-seg:last-child { border-right: none; }
+.alloc-seg.c0 { background: #1f6f78; }
+.alloc-seg.c1 { background: #b8442e; }
+.alloc-seg.c2 { background: #d0a21e; }
+.alloc-seg.empty { background: transparent; border-right: 1px dashed var(--border); }
+.alloc-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.alloc-row { display: flex; align-items: center; gap: 8px; }
+.alloc-swatch { width: 10px; height: 34px; flex: none; }
+.alloc-row:nth-child(1) .alloc-swatch { background: #1f6f78; }
+.alloc-row:nth-child(2) .alloc-swatch { background: #b8442e; }
+.alloc-row:nth-child(3) .alloc-swatch { background: #d0a21e; }
+.alloc-info { flex: 1; min-width: 0; }
+.alloc-name { font-weight: 700; }
+.alloc-effect { font-size: 12px; color: var(--muted); }
+.alloc-step {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--text);
+  font-size: 18px;
+  line-height: 1;
+}
+.alloc-step:disabled { opacity: 0.3; }
+.alloc-num { width: 46px; text-align: center; font-size: 16px; }
+.alloc-num.changed { color: var(--gene); font-weight: 700; }
+.alloc-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.alloc-foot span { flex: 1; color: var(--muted); }
+.alloc-foot button { padding: 8px 10px; border: 1px solid var(--text); }
+.alloc-foot .alloc-apply { background: var(--gene); color: var(--gene-ink); border-color: var(--gene); }
+.alloc-foot button:disabled { opacity: 0.35; }
+
+.research { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.research-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.research-body { flex: 1; min-width: 0; }
+.research-name { font-weight: 700; }
+.research-desc { font-size: 12px; color: var(--muted); }
+.research-time { font-size: 12px; color: var(--accent); }
+.research-item .bar { margin-top: 6px; }
+.research-item.done { opacity: 0.6; }
+.research-item.running { border-color: var(--gene); }
+.research-item .buy,
+.frac-node .buy { width: 104px; min-height: 44px; font-size: 12px; white-space: nowrap; letter-spacing: -0.02em; }
+.research-item,
+.frac-node { padding: 8px 10px; }
+
+.frac-tree { display: flex; flex-direction: column; gap: 14px; }
+.frac-branch-name { font-size: 13px; color: var(--accent); margin-bottom: 6px; letter-spacing: 0.1em; }
+.frac-branch-list { list-style: none; display: flex; flex-direction: column; gap: 0; }
+.frac-node {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+/* 前提のつながりを縦線で描く */
+.frac-node + .frac-node { margin-top: 14px; }
+.frac-node + .frac-node::after {
+  content: '';
+  position: absolute;
+  left: 24px;
+  top: -15px;
+  height: 14px;
+  border-left: 1.5px solid var(--accent);
+}
+.frac-node.owned { border-color: var(--gene); }
+.frac-node.owned .upgrade-name { color: var(--gene); }
+.frac-node.locked { opacity: 0.5; }
+.frac-node .upgrade-body { flex: 1; min-width: 0; }
+
+/* 有理数の証明（朱色で区別する） */
+.proof3-banner { border-color: #d0681e !important; }
+.proof3-banner .proof-banner-title { color: #d0681e; }
+.proof3-banner .bar-fill { background: #d0681e; }
+#proofs3 .proof { border-color: rgba(208, 104, 30, 0.55); }
+#proofs3 .proof.proven { border-color: #d0681e; }
+#proofs3 .proof.proven .proof-status { color: #d0681e; }
+#proofs3 .proof-start { background: #d0681e; color: #fff8f0; }
