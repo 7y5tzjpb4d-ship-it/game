@@ -16,7 +16,7 @@ import {
   expand, expandGain, layer2Visible, hasInt, factoryCost, factoryUnlocked, buyFactory, factoryProduction,
   negCountLog, negDigitLog, integerUpgradeState, buyIntegerUpgrade,
   proofs2Available, proven2, proven2Count, inProof2, activeProof2, startProof2, abandonProof2,
-  intLevel, integerRepeatableCost, buyIntegerRepeatable, expandNegExponent, buyFactoryMax, negEnergy, negEffectLog,
+  intLevel, integerRepeatableCost, buyIntegerRepeatable, integerRepeatableMax, buyIntegerRepeatableMax, expandNegExponent, buyFactoryMax, negEnergy, negEffectLog,
   hasFrac, proven3, proven3Count, inProof3, activeProof3, denominator, allocLog, canChangeAlloc, setAlloc,
   canRationalExpand, fractionGain, rationalExpand, layer3Visible, fracUpgradeState, buyFracUpgrade,
   researchState, startResearch, fractionPower, researchRemaining, proofs3Available, startProof3, abandonProof3,
@@ -510,6 +510,12 @@ export class UI {
         this.render();
       }
     });
+    document.querySelectorAll('[data-intrepmode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.state.intRepeatBuyMode = btn.dataset.intrepmode;
+        this.render();
+      });
+    });
     document.querySelectorAll('[data-factorymode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.state.factoryBuyMode = btn.dataset.factorymode;
@@ -519,7 +525,9 @@ export class UI {
     $('#integer-repeatables').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-int-repeatable]');
       if (!btn) return;
-      if (buyIntegerRepeatable(this.state, btn.dataset.intRepeatable)) {
+      const id = btn.dataset.intRepeatable;
+      const ok = this.state.intRepeatBuyMode === 'max' ? buyIntegerRepeatableMax(this.state, id) > 0 : buyIntegerRepeatable(this.state, id);
+      if (ok) {
         this.game.save();
         this.render();
       }
@@ -1076,11 +1084,17 @@ export class UI {
       buy.classList.toggle('cant', st === 'expensive' || st === 'locked');
       buy.textContent = st === 'owned' ? '取得済み' : `${format(u.cost)} 整数`;
     });
+    document.querySelectorAll('[data-intrepmode]').forEach((b) => b.classList.toggle('active', b.dataset.intrepmode === s.intRepeatBuyMode));
     this.integerRepeatableEls.forEach(({ buy, level: lvEl, r }) => {
-      const cost = integerRepeatableCost(r, intLevel(s, r.id));
+      let cost = integerRepeatableCost(r, intLevel(s, r.id));
+      let n = 1;
+      if (s.intRepeatBuyMode === 'max') {
+        const m = integerRepeatableMax(s, r.id);
+        if (m.n > 1) ({ n, cost } = m);
+      }
       lvEl.textContent = `Lv ${intLevel(s, r.id)}`;
       buy.classList.toggle('cant', s.integers.lt(cost));
-      buy.textContent = `${format(cost)} 整数`;
+      buy.textContent = n > 1 ? `+${n} Lv ${format(cost)} 整数` : `${format(cost)} 整数`;
     });
     const t1 = $('#auto-digit-up-toggle');
     t1.classList.toggle('hidden', !hasInt(s, 'autoDigitUpgrades'));

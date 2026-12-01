@@ -16,7 +16,7 @@ import { REPEATABLES, PROOFS, UPGRADES, PROOFS2, INTEGER_UPGRADES, RESEARCH, PRO
 import {
   canRationalExpand, rationalExpand, fractionGain, denominator, setAlloc, allocLog, canChangeAlloc,
   buyFracUpgrade, startResearch, researchRemaining, startProof3, abandonProof3, proven3, factoryUnlocked,
-  canReachLayer4, negEffectLog as negEff,
+  canReachLayer4, negEffectLog as negEff, buyIntegerRepeatableMax, buyIntegerRepeatable as buyIntRep,
 } from '../src/logic.js';
 
 let passed = 0;
@@ -482,6 +482,20 @@ test('桁の目減りの定理でソフトキャップが緩む', () => {
   close(negEffectLog(s), 30 + 100 * 0.6, 1e-6);
   s.proofs2.halfDigits = true;
   close(negEffectLog(s), 30 + 100 * 0.8, 1e-6);
+});
+
+test('整数の繰り返し強化の最大購入は 1 個ずつ買ったのと同じ', () => {
+  for (const amount of ['1e3', '12345', '1e40', '1e300']) {
+    const a = newGame();
+    a.integers = Big.from(amount);
+    const b = newGame();
+    b.integers = Big.from(amount);
+    const n = buyIntegerRepeatableMax(a, 'factoryDouble');
+    let k = 0;
+    while (k < 10000 && buyIntRep(b, 'factoryDouble')) k++;
+    assert.equal(n, k, `${amount}: ${n} vs ${k}`);
+    assert.ok(a.integers.gte(0));
+  }
 });
 
 // ---------- 第 3 層 ----------

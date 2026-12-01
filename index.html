@@ -108,10 +108,6 @@
         <div class="genes-count"><span id="digits">0</span> 桁</div>
         <div class="genes-sub" id="digits-sub"></div>
       </div>
-      <h2>強化</h2>
-      <ul class="upgrades" id="upgrades"></ul>
-      <h2 id="repeatables-title" class="hidden">繰り返し強化</h2>
-      <ul class="upgrades" id="repeatables"></ul>
       <h2>次の層へ</h2>
       <div class="expand" id="expand">
         <div class="expand-title">拡張：負の数</div>
@@ -120,6 +116,10 @@
         <div class="bar"><div class="bar-fill" id="expand-bar"></div></div>
         <button type="button" class="expand-btn" id="expand-btn" disabled>拡張する</button>
       </div>
+      <h2>強化</h2>
+      <ul class="upgrades" id="upgrades"></ul>
+      <h2 id="repeatables-title" class="hidden">繰り返し強化</h2>
+      <ul class="upgrades" id="repeatables"></ul>
     </section>
 
     <!-- 整数（第 2 層） -->
@@ -127,6 +127,14 @@
       <div class="genes-head">
         <div class="genes-count"><span id="integers">0</span> 整数</div>
         <div class="genes-sub" id="integers-sub"></div>
+      </div>
+      <h2>次の層へ</h2>
+      <div class="expand" id="layer3">
+        <div class="expand-title">拡張：有理数</div>
+        <div class="expand-desc">整数を貯め、整数の証明を 4 つ完成させると、数の世界を「有理数」へ広げられる。</div>
+        <div class="goal-text" id="layer3-text"></div>
+        <div class="bar"><div class="bar-fill" id="layer3-bar"></div></div>
+        <button type="button" class="expand-btn" id="layer3-btn" disabled>拡張する</button>
       </div>
       <h2>負の数の工場</h2>
       <p class="note">整数で買う生産ライン。−1 が負のエネルギーを生み、上の段は 1 つ下の段を増やす。工場も負のエネルギーも拡張してもリセットされない。負のエネルギーが大きいほど、数・桁・拡張で得られる整数が増える。</p>
@@ -144,15 +152,13 @@
       </div>
       <ul class="upgrades" id="integer-upgrades"></ul>
       <h2>整数の繰り返し強化</h2>
-      <ul class="upgrades" id="integer-repeatables"></ul>
-      <h2>次の層へ</h2>
-      <div class="expand" id="layer3">
-        <div class="expand-title">拡張：有理数</div>
-        <div class="expand-desc">整数を貯め、整数の証明を 4 つ完成させると、数の世界を「有理数」へ広げられる。</div>
-        <div class="goal-text" id="layer3-text"></div>
-        <div class="bar"><div class="bar-fill" id="layer3-bar"></div></div>
-        <button type="button" class="expand-btn" id="layer3-btn" disabled>拡張する</button>
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="繰り返し強化の購入数">
+          <button type="button" data-intrepmode="one">1 個</button>
+          <button type="button" data-intrepmode="max">最大</button>
+        </div>
       </div>
+      <ul class="upgrades" id="integer-repeatables"></ul>
     </section>
 
     <!-- 分数（第 3 層） -->
@@ -160,6 +166,14 @@
       <div class="genes-head">
         <div class="genes-count"><span id="fractions">0</span> 分数</div>
         <div class="genes-sub" id="fractions-sub"></div>
+      </div>
+      <h2>次の層へ</h2>
+      <div class="expand" id="layer4">
+        <div class="expand-title">拡張：実数</div>
+        <div class="expand-desc">分数を貯め、有理数の証明を 3 つ完成させると、数の世界を「実数」へ広げられる。</div>
+        <div class="goal-text" id="layer4-text"></div>
+        <div class="bar"><div class="bar-fill" id="layer4-bar"></div></div>
+        <button type="button" class="expand-btn" disabled>第 4 層は準備中</button>
       </div>
       <h2>比の配分</h2>
       <p class="note">分母の数だけある目盛りを 3 か所に割り振る。目盛りが多いほど効き目が上がるが、1 か所に集めるほど 1 目盛りあたりの伸びは鈍る。<b>配分を変えると第 3 層の今の周がやり直しになる</b>（整数・工場・整数の強化がリセットされ、分数はもらえない）。</p>
@@ -180,14 +194,6 @@
         <button type="button" class="toggle hidden" id="auto-factory-toggle">工場の自動化 ON</button>
       </div>
       <div class="frac-tree" id="frac-tree"></div>
-      <h2>次の層へ</h2>
-      <div class="expand" id="layer4">
-        <div class="expand-title">拡張：実数</div>
-        <div class="expand-desc">分数を貯め、有理数の証明を 3 つ完成させると、数の世界を「実数」へ広げられる。</div>
-        <div class="goal-text" id="layer4-text"></div>
-        <div class="bar"><div class="bar-fill" id="layer4-bar"></div></div>
-        <button type="button" class="expand-btn" disabled>第 4 層は準備中</button>
-      </div>
     </section>
 
     <!-- 証明（制約付きの周） -->
