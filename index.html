@@ -16,16 +16,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Zen+Kaku+Gothic+New:wght@400;700&family=IBM+Plex+Mono:wght@500;600&family=Shippori+Mincho:wght@500;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
   <!-- 更新のたびに v を上げる。HTML と JS が食い違ったまま古いキャッシュが使われるのを防ぐ（tools/test.js で確認） -->
   <script type="importmap">
   {
     "imports": {
-      "./src/main.js": "./src/main.js?v=14",
-      "./src/ui.js": "./src/ui.js?v=14",
-      "./src/logic.js": "./src/logic.js?v=14",
-      "./src/data.js": "./src/data.js?v=14",
-      "./src/big.js": "./src/big.js?v=14"
+      "./src/main.js": "./src/main.js?v=15",
+      "./src/ui.js": "./src/ui.js?v=15",
+      "./src/logic.js": "./src/logic.js?v=15",
+      "./src/data.js": "./src/data.js?v=15",
+      "./src/big.js": "./src/big.js?v=15"
     }
   }
   </script>
@@ -120,7 +120,18 @@
         <div class="genes-count"><span id="digits">0</span> 桁</div>
         <div class="genes-sub" id="digits-sub"></div>
       </div>
-      <h2>次の層へ</h2>
+      <nav class="subtabs" data-subtabs="digits">
+        <button type="button" data-sub="up">強化</button>
+        <button type="button" data-sub="rep">繰り返し強化</button>
+        <button type="button" data-sub="next">次の層へ</button>
+      </nav>
+      <div class="sub" data-sub-panel="digits:up">
+      <ul class="upgrades" id="upgrades"></ul>
+      </div>
+      <div class="sub" data-sub-panel="digits:rep">
+      <ul class="upgrades" id="repeatables"></ul>
+      </div>
+      <div class="sub" data-sub-panel="digits:next">
       <div class="expand" id="expand">
         <div class="expand-title">拡張：負の数</div>
         <div class="expand-desc">桁を 1.8e308 個手元に貯めると、数の世界を「整数」へ広げられる。強化に使うと減るので注意。</div>
@@ -128,10 +139,7 @@
         <div class="bar"><div class="bar-fill" id="expand-bar"></div></div>
         <button type="button" class="expand-btn" id="expand-btn" disabled>拡張する</button>
       </div>
-      <h2>強化</h2>
-      <ul class="upgrades" id="upgrades"></ul>
-      <h2 id="repeatables-title" class="hidden">繰り返し強化</h2>
-      <ul class="upgrades" id="repeatables"></ul>
+      </div>
     </section>
 
     <!-- 整数（第 2 層） -->
@@ -140,15 +148,13 @@
         <div class="genes-count"><span id="integers">0</span> 整数</div>
         <div class="genes-sub" id="integers-sub"></div>
       </div>
-      <h2>次の層へ</h2>
-      <div class="expand" id="layer3">
-        <div class="expand-title">拡張：有理数</div>
-        <div class="expand-desc">整数を貯め、整数の証明を 4 つ完成させると、数の世界を「有理数」へ広げられる。</div>
-        <div class="goal-text" id="layer3-text"></div>
-        <div class="bar"><div class="bar-fill" id="layer3-bar"></div></div>
-        <button type="button" class="expand-btn" id="layer3-btn" disabled>拡張する</button>
-      </div>
-      <h2>負の数の工場</h2>
+      <nav class="subtabs" data-subtabs="integers">
+        <button type="button" data-sub="factory">工場</button>
+        <button type="button" data-sub="up">強化</button>
+        <button type="button" data-sub="rep">繰り返し強化</button>
+        <button type="button" data-sub="next">次の層へ</button>
+      </nav>
+      <div class="sub" data-sub-panel="integers:factory">
       <p class="note">整数で買う生産ライン。−1 が負のエネルギーを生み、上の段は 1 つ下の段を増やす。工場も負のエネルギーも拡張してもリセットされない。負のエネルギーが大きいほど、数・桁・拡張で得られる整数が増える。</p>
       <div class="toolbar">
         <div class="seg" role="group" aria-label="工場の購入数">
@@ -157,13 +163,15 @@
         </div>
       </div>
       <ul class="tiers" id="factory"></ul>
-      <h2>整数の強化</h2>
+      </div>
+      <div class="sub" data-sub-panel="integers:up">
       <div class="toolbar toggles">
         <button type="button" class="toggle hidden" id="auto-digit-up-toggle">自動の公理 ON</button>
         <button type="button" class="toggle hidden" id="auto-expand-toggle">自動拡張 ON</button>
       </div>
       <ul class="upgrades" id="integer-upgrades"></ul>
-      <h2>整数の繰り返し強化</h2>
+      </div>
+      <div class="sub" data-sub-panel="integers:rep">
       <div class="toolbar">
         <div class="seg" role="group" aria-label="繰り返し強化の購入数">
           <button type="button" data-intrepmode="one">1 個</button>
@@ -171,6 +179,16 @@
         </div>
       </div>
       <ul class="upgrades" id="integer-repeatables"></ul>
+      </div>
+      <div class="sub" data-sub-panel="integers:next">
+      <div class="expand" id="layer3">
+        <div class="expand-title">拡張：有理数</div>
+        <div class="expand-desc">整数を貯め、整数の証明を 4 つ完成させると、数の世界を「有理数」へ広げられる。</div>
+        <div class="goal-text" id="layer3-text"></div>
+        <div class="bar"><div class="bar-fill" id="layer3-bar"></div></div>
+        <button type="button" class="expand-btn" id="layer3-btn" disabled>拡張する</button>
+      </div>
+      </div>
     </section>
 
     <!-- 分数（第 3 層） -->
@@ -179,15 +197,13 @@
         <div class="genes-count"><span id="fractions">0</span> 分数</div>
         <div class="genes-sub" id="fractions-sub"></div>
       </div>
-      <h2>次の層へ</h2>
-      <div class="expand" id="layer4">
-        <div class="expand-title">拡張：実数</div>
-        <div class="expand-desc">分数を貯め、有理数の証明を 3 つ完成させると、数の世界を「実数」へ広げられる。</div>
-        <div class="goal-text" id="layer4-text"></div>
-        <div class="bar"><div class="bar-fill" id="layer4-bar"></div></div>
-        <button type="button" class="expand-btn" disabled>第 4 層は準備中</button>
-      </div>
-      <h2>比の配分</h2>
+      <nav class="subtabs" data-subtabs="fractions">
+        <button type="button" data-sub="alloc">比の配分</button>
+        <button type="button" data-sub="research">研究</button>
+        <button type="button" data-sub="up">強化</button>
+        <button type="button" data-sub="next">次の層へ</button>
+      </nav>
+      <div class="sub" data-sub-panel="fractions:alloc">
       <p class="note">分母の数だけある目盛りを 3 か所に割り振る。目盛りが多いほど効き目が上がるが、1 か所に集めるほど 1 目盛りあたりの伸びは鈍る。<b>配分を変えると第 3 層の今の周がやり直しになる</b>（整数・工場・整数の強化がリセットされ、分数はもらえない）。</p>
       <div class="alloc">
         <div class="alloc-bar" id="alloc-bar"></div>
@@ -198,29 +214,50 @@
           <button type="button" class="alloc-apply" id="alloc-apply">配分を確定する</button>
         </div>
       </div>
-      <h2>研究</h2>
+      </div>
+      <div class="sub" data-sub-panel="fractions:research">
       <p class="note">分数を払って始めると、時間がたつと完成する（閉じていても進む）。同時に進められるのは 1 つだけ。</p>
       <ul class="research" id="research"></ul>
-      <h2>分数の強化</h2>
+      </div>
+      <div class="sub" data-sub-panel="fractions:up">
       <div class="toolbar toggles">
         <button type="button" class="toggle hidden" id="auto-factory-toggle">工場の自動化 ON</button>
       </div>
       <div class="frac-tree" id="frac-tree"></div>
+      </div>
+      <div class="sub" data-sub-panel="fractions:next">
+      <div class="expand" id="layer4">
+        <div class="expand-title">拡張：実数</div>
+        <div class="expand-desc">分数を貯め、有理数の証明を 3 つ完成させると、数の世界を「実数」へ広げられる。</div>
+        <div class="goal-text" id="layer4-text"></div>
+        <div class="bar"><div class="bar-fill" id="layer4-bar"></div></div>
+        <button type="button" class="expand-btn" disabled>第 4 層は準備中</button>
+      </div>
+      </div>
     </section>
 
     <!-- 証明（制約付きの周） -->
     <section class="panel" data-panel="proofs">
+      <nav class="subtabs" data-subtabs="proofs">
+        <button type="button" data-sub="p1">自然数</button>
+        <button type="button" data-sub="p2">整数</button>
+        <button type="button" data-sub="p3">有理数</button>
+      </nav>
+      <div class="sub" data-sub-panel="proofs:p1">
       <p class="note">証明を始めると、今の周がリセットされ（桁はもらえません）、制約付きの周になります。この周で数えた合計が目標に届けば完成。定理（永続的な効果）が手に入り、通常の繰り上がりと同じだけ桁ももらえます。証明は 1 つずつ順番に開きます。</p>
       <ul class="proofs" id="proofs"></ul>
-      <div class="hidden" id="proofs2-section">
-        <h2>整数の証明</h2>
+      </div>
+      <div class="sub" data-sub-panel="proofs:p2">
+      <div id="proofs2-section">
         <p class="note">開始すると第 1 層がリセットされ（整数はもらえません）、制約付きで第 1 層を遊び直します。所持している桁が目標に届くと自動で完成し、定理が手に入って、通常の拡張と同じだけ整数ももらえます。4 つとも挑戦できます。</p>
         <ul class="proofs" id="proofs2"></ul>
       </div>
-      <div class="hidden" id="proofs3-section">
-        <h2>有理数の証明</h2>
+      </div>
+      <div class="sub" data-sub-panel="proofs:p3">
+      <div id="proofs3-section">
         <p class="note">開始すると第 3 層の今の周がやり直しになり（分数はもらえません）、制約付きで第 1・2 層を遊び直します。所持している整数が目標に届くと自動で完成し、定理が手に入って、通常の有理数の拡張と同じだけ分数ももらえます。</p>
         <ul class="proofs" id="proofs3"></ul>
+      </div>
       </div>
     </section>
 
