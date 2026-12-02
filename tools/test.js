@@ -17,7 +17,7 @@ import { REPEATABLES, PROOFS, UPGRADES, PROOFS2, INTEGER_UPGRADES, RESEARCH, PRO
 import {
   canRationalExpand, rationalExpand, fractionGain, denominator, setAlloc, allocLog, canChangeAlloc,
   buyFracUpgrade, startResearch, researchRemaining, startProof3, abandonProof3, proven3, factoryUnlocked,
-  canReachLayer4, negEffectLog as negEff, buyIntegerRepeatableMax, buyRepeatableMax, buyIntegerRepeatable as buyIntRep,
+  canReachLayer4, normalizeAlloc, negEffectLog as negEff, buyIntegerRepeatableMax, buyRepeatableMax, buyIntegerRepeatable as buyIntRep,
 } from '../src/logic.js';
 
 let passed = 0;
@@ -631,6 +631,27 @@ test('有理数の証明：制約が効き、目標に届くと完成して分�
   assert.ok(proven3(s, 'shortFactory'));
   assert.ok(s.fractions.toNumber() > before);
   assert.equal(s.proof3, null);
+});
+
+test('偏りのない比：すでに均等な配分（2 : 3 : 2 など）はそのまま使う', () => {
+  const s = readyForRational();
+  rationalExpand(s);
+  s.fracUpgrades = { fracDigits1: true, denom1: true, fracNeg1: true, denom2: true, fracGain1: true, denom3: true };
+  s.research.done.basics = true;
+  assert.equal(denominator(s), 7);
+  s.alloc = [2, 3, 2];
+  assert.ok(startProof3(s, 'evenRatio'));
+  assert.deepEqual(s.alloc, [2, 3, 2]);
+  abandonProof3(s);
+  s.alloc = [5, 1, 1];
+  assert.ok(startProof3(s, 'evenRatio'));
+  assert.deepEqual(s.alloc, [3, 2, 2], '偏っていれば均等に直す');
+  // 証明中に分母が増えたら、一番少ないところに足す
+  s.alloc = [2, 3, 2];
+  s.research.done.irreducible = true;
+  normalizeAlloc(s);
+  assert.equal(Math.max(...s.alloc) - Math.min(...s.alloc), 1);
+  assert.equal(s.alloc.reduce((a, b) => a + b, 0), 8);
 });
 
 test('定理なし：第 1・2 層の証明の効果が消える', () => {
