@@ -1112,12 +1112,22 @@ export function denominator(state) {
 export function normalizeAlloc(state) {
   const d = denominator(state);
   let sum = state.alloc.reduce((a, b) => a + b, 0);
-  while (sum < d) { state.alloc[2] += 1; sum += 1; }
+  // 「偏りのない比」の証明中は、均等が崩れないよう一番少ないところに足す
+  const even = inProof3(state, 'evenRatio');
+  while (sum < d) {
+    const i = even ? state.alloc.indexOf(Math.min(...state.alloc)) : 2;
+    state.alloc[i] += 1;
+    sum += 1;
+  }
   for (let i = 2; i >= 0 && sum > d; i--) {
     const take = Math.min(state.alloc[i], sum - d);
     state.alloc[i] -= take;
     sum -= take;
   }
+}
+
+export function isEvenAlloc(alloc) {
+  return Math.max(...alloc) - Math.min(...alloc) <= 1;
 }
 
 export function evenAlloc(d) {
@@ -1346,7 +1356,8 @@ export function startProof3(state, id) {
   if (!proofs3Available(state) || state.proof3 || state.proof2 || state.proof || proven3(state, id)) return false;
   if (!PROOFS3.some((p) => p.id === id)) return false;
   state.proof3 = id;
-  if (id === 'evenRatio') state.alloc = evenAlloc(denominator(state));
+  // 偏りのない比：今の配分がすでに均等（差は 1 まで）ならそのまま使い、そうでなければ均等に直す
+  if (id === 'evenRatio' && !isEvenAlloc(state.alloc)) state.alloc = evenAlloc(denominator(state));
   resetLayer2(state);
   return true;
 }
