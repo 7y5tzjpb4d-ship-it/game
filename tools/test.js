@@ -17,7 +17,9 @@ import { REPEATABLES, PROOFS, UPGRADES, PROOFS2, INTEGER_UPGRADES, RESEARCH, PRO
 import {
   canRationalExpand, rationalExpand, fractionGain, denominator, setAlloc, allocLog, canChangeAlloc,
   buyFracUpgrade, startResearch, researchRemaining, startProof3, abandonProof3, proven3, factoryUnlocked,
-  canReachLayer4, normalizeAlloc, negEffectLog as negEff, buyIntegerRepeatableMax, buyRepeatableMax, buyIntegerRepeatable as buyIntRep,
+  canReachLayer4, normalizeAlloc, canRealExpand, realExpand, decimalGain, buyDecUpgrade, segmentState, exploreSegment,
+  lineCost, seriesSum, seriesLimit, buySeriesTerm, buySeriesFirst, startRoot, finishRoot, rootReward, irrationalsFor,
+  startProof4, abandonProof4, proven4, researched, fractionGain as fracGain4, negEffectLog as negEff, buyIntegerRepeatableMax, buyRepeatableMax, buyIntegerRepeatable as buyIntRep,
 } from '../src/logic.js';
 
 let passed = 0;
@@ -716,6 +718,140 @@ test('セーブの往復（第 3 層）', () => {
   assert.equal(t.research.progress, 123);
   assert.ok(t.research.done.basics && t.proofs3.evenRatio);
   assert.equal(t.alloc.reduce((a, b) => a + b, 0), denominator(t));
+});
+
+// ---------- 第 4 層 ----------
+
+function readyForReal() {
+  const s = readyForRational();
+  rationalExpand(s);
+  for (const p of PROOFS3) s.proofs3[p.id] = true;
+  for (const r of RESEARCH) s.research.done[r.id] = true;
+  s.fracUpgrades = { keepAuto: true, keepTheorems: true, startIntegers: true, autoFactory: true };
+  s.fractions = Big.from('1e600');
+  s.fractionsTotal = s.fractions;
+  return s;
+}
+
+test('実数への拡張：分数 1e500 と有理数の証明 3 つで、第 1〜3 層がリセットされ小数が手に入る', () => {
+  const s = readyForReal();
+  assert.ok(canRealExpand(s));
+  const rationals = s.rationals;
+  const gain = realExpand(s);
+  assert.ok(gain.gte(1));
+  assert.equal(s.decimals.cmp(gain), 0);
+  assert.equal(s.reals, 1);
+  assert.ok(s.fractions.isZero());
+  assert.deepEqual(s.fracUpgrades, {}, '継承がなければ分数の強化は消える');
+  assert.deepEqual(s.research.done, {});
+  assert.deepEqual(s.proofs3, {});
+  assert.equal(s.rationals, rationals, '有理数の拡張の回数は残る');
+  assert.ok(!canRealExpand(s));
+});
+
+test('継承の強化は、買った時点の周にもすぐ効く（直前のリセットで失ったものを戻す）', () => {
+  const s = readyForReal();
+  s.proofs.primeTheorem = true;
+  realExpand(s);
+  s.decimals = Big.from(100);
+  assert.ok(buyDecUpgrade(s, 'keepFracAuto'));
+  assert.ok(s.fracUpgrades.keepAuto && s.fracUpgrades.autoFactory);
+  assert.ok(s.integerUpgrades.autoExpand, '自動の継承の効果も戻る');
+  assert.ok(s.proofs.primeTheorem, '定理の継承で第 1 層の証明も戻る');
+  assert.ok(buyDecUpgrade(s, 'keepResearch'));
+  assert.ok(s.research.done.repeating);
+  assert.ok(buyDecUpgrade(s, 'keepProofs3'));
+  assert.ok(s.proofs3.noTheorem);
+});
+
+test('数直線：0 から左右に 1 区間ずつ、遠い区間は実数の証明が必要', () => {
+  const s = readyForReal();
+  realExpand(s);
+  s.decimals = Big.from('1e500');
+  const seg = (id) => ({ id, pos: { p1: 1, p2: 2, p3: 3, m1: -1 }[id] });
+  assert.equal(segmentState(s, seg('p2')), 'far');
+  const c0 = lineCost(s);
+  assert.ok(exploreSegment(s, 'p1'));
+  assert.ok(lineCost(s).gt(c0), '開拓するほど高くなる');
+  assert.ok(exploreSegment(s, 'p2'));
+  assert.equal(segmentState(s, seg('p3')), 'gated');
+  s.proofs4.noAlloc = true;
+  assert.equal(segmentState(s, seg('p3')), 'open');
+  assert.equal(segmentState(s, seg('m1')), 'open', '反対側にも広げられる');
+});
+
+test('級数：合計は上限に近づき、項を足すほど小数が増える', () => {
+  const s = readyForReal();
+  realExpand(s);
+  s.decimals = Big.from('1e100');
+  assert.equal(seriesSum(s), 0);
+  for (let k = 0; k < 10; k++) assert.ok(buySeriesTerm(s));
+  close(seriesSum(s), seriesLimit(s) * (1 - 0.5 ** 10));
+  assert.ok(!buySeriesFirst(s), '級数の発見がないと初項は上げられない');
+  s.decUpgrades.seriesUnlock = true;
+  const lim = seriesLimit(s);
+  assert.ok(buySeriesFirst(s));
+  assert.ok(seriesLimit(s) > lim);
+});
+
+test('開平の周：分数が平方根になり、自己ベストを超えた分だけ無理数がもらえる', () => {
+  const s = readyForReal();
+  realExpand(s);
+  s.integers = Big.from('1e500');
+  const normal = fracGain4(s).log10();
+  assert.ok(startRoot(s));
+  s.integers = Big.from('1e500');
+  close(fracGain4(s).log10(), normal * 0.5, 0.01);
+  s.rootPeak = 60;
+  assert.equal(rootReward(s), irrationalsFor(60));
+  assert.equal(finishRoot(s), irrationalsFor(60));
+  assert.ok(!s.rootRun);
+  assert.ok(startRoot(s));
+  s.rootPeak = 50;
+  assert.equal(finishRoot(s), 0, '自己ベストに届かなければ増えない');
+  assert.equal(s.rootBest, 60);
+});
+
+test('実数の証明：制約が効き、分数が目標に届くと完成する', () => {
+  const s = readyForReal();
+  realExpand(s);
+  assert.ok(startProof4(s, 'noResearch'));
+  s.research.done.reduce = true;
+  assert.ok(!researched(s, 'reduce'), '研究の休みでは研究が効かない');
+  abandonProof4(s);
+  s.research.done.reduce = true;
+  assert.ok(researched(s, 'reduce'), '証明をやめると研究がまた効く');
+  assert.ok(startProof4(s, 'noAlloc'));
+  s.rationals = 5;
+  assert.equal(allocLog(s, 0), 0, '比のない世界では配分が効かない');
+  s.fractions = Big.from('1e400');
+  for (let k = 0; k < 5; k++) tick(s, 0.1);
+  assert.ok(proven4(s, 'noAlloc'));
+  assert.equal(s.reals, 2);
+  assert.equal(s.proof4, null);
+});
+
+test('セーブの往復（第 4 層）', () => {
+  const s = readyForReal();
+  realExpand(s);
+  s.decimals = Big.from('1e50');
+  s.line = ['p1', 'm1'];
+  s.seriesTerms = 4;
+  s.seriesFirstLv = 2;
+  s.irrationals = Big.from(77);
+  s.irrUpgrades.rootEase1 = true;
+  s.rootBest = 88;
+  s.proofs4.noSelf = true;
+  s.decUpgrades.keepResearch = true;
+  const t = deserialize(serialize(s));
+  assert.equal(t.decimals.cmp('1e50'), 0);
+  assert.deepEqual(t.line, ['p1', 'm1']);
+  assert.equal(t.seriesTerms, 4);
+  assert.equal(t.seriesFirstLv, 2);
+  assert.equal(t.irrationals.toNumber(), 77);
+  assert.ok(t.irrUpgrades.rootEase1 && t.proofs4.noSelf && t.decUpgrades.keepResearch);
+  assert.equal(t.rootBest, 88);
+  assert.equal(t.reals, 1);
 });
 
 console.log(`\n${passed} 件成功`);

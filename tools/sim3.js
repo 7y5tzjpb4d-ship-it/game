@@ -319,6 +319,12 @@ for (;;) {
     console.log(`  ◆分数 1e500 到達：${fmtT(total)}`);
   }
   if (canReachLayer4(state)) {
+    // SIM3_DUMP=ファイル名：第 4 層の入口のセーブを書き出す（tools/sim4.js の出発点）
+    if (process.env.SIM3_DUMP) {
+      state.playTime = startPlay + total;
+      writeFileSync(process.env.SIM3_DUMP, serialize(state));
+      console.log(`セーブを書き出した：${process.env.SIM3_DUMP}`);
+    }
     console.log(`\n★第 4 層の入口：第 3 層のプレイ ${fmtT(total)}（合計 ${fmtT(startPlay + total)}）`);
     console.log(`研究：${Object.keys(state.research.done).join('、')}`);
     break;

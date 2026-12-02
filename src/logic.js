@@ -22,6 +22,12 @@ import {
   FRAC_NEG1_BONUS, SOFTCAP_UP_START, FRAC_GAIN1_POWER, FRAC_GAIN2_POWER, FRACTION_SELF_BASE, FRACTION_SELF_PER_RUN, RESEARCH, RATIO_RESEARCH_MULT, REDUCE_POWER,
   COMMON_MULT, CONTINUED_MULT, REPEATING_POWER, PROOFS3, SHORT_FACTORY_LIMIT, SHORT_FACTORY_REWARD, NO_THEOREM_POWER,
   LAYER4_FRACTIONS,
+  REAL_LOG10, DECIMAL_GAIN_STEP, DECIMAL_GAIN_POWER, DECIMAL_SELF_BASE, DECIMAL_SELF_PER_RUN, DECIMAL_COUNT_EXPONENT,
+  LINE_SEGMENTS, LINE_COSTS, LINE_PROOF_GATES, SERIES_FIRST, SERIES_RATIO, SERIES_TERM_BASE, SERIES_TERM_GROWTH,
+  SERIES_FIRST_COST_LOG, SERIES_FIRST_COST_LIN, SERIES_FIRST_COST_QUAD, SERIES_RATIO_MAX, ROOT_POWER, ROOT_MIN, ROOT_STEP,
+  IRRATIONAL_UPGRADES, IRR_DEC_LOG, IRR_LINE_LOG, IRR_FRAC_POW, IRR_DEC_POW, IRR_SELF,
+  DECIMAL_UPGRADES, KEEP_FRAC_AUTO_UPGRADES, DEC_FRAC_POW, START_FRACTIONS, DEC_FRAC_SELF, DEC_GAIN1_LOG, DEC_POW1,
+  PROOFS4, NO_ALLOC_SERIES, NO_RESEARCH_DEC_POW, NO_SELF_DEC_POW, LAYER5_DECIMALS,
 } from './data.js';
 
 export const SAVE_VERSION = 1;
@@ -116,6 +122,25 @@ export function newGame() {
     intRepeatBuyMode: 'max',
     repeatBuyMode: 'max',
     seenTabs: {},
+    // 第 4 層（実数への拡張でもリセットされない）
+    decimals: ZERO,
+    decimalsTotal: ZERO,
+    reals: 0,
+    decUpgrades: {},
+    line: [],
+    seriesTerms: 0,
+    seriesFirstLv: 0,
+    irrationals: ZERO,
+    irrUpgrades: {},
+    rootBest: 0,
+    rootRun: false,
+    rootPeak: 0,
+    proof4: null,
+    proofs4: {},
+    autoRational: true,
+    autoFracUp: true,
+    ratRunTime: 0,
+    ratReadyAt: null,
     // 第 3 層（有理数の拡張でもリセットされない）
     fractions: ZERO,
     fractionsTotal: ZERO,
@@ -224,11 +249,41 @@ export function deserialize(text) {
   for (const p of PROOFS3) if (raw.proofs3?.[p.id]) state.proofs3[p.id] = true;
   state.autoFactory = raw.autoFactory !== false;
   state.autoIntUpgrades = raw.autoIntUpgrades !== false;
+  state.decimals = Big.from(raw.decimals);
+  state.decimalsTotal = Big.from(raw.decimalsTotal);
+  state.reals = Number(raw.reals) || 0;
+  state.decUpgrades = {};
+  for (const u of DECIMAL_UPGRADES) if (raw.decUpgrades?.[u.id]) state.decUpgrades[u.id] = true;
+  state.line = Array.isArray(raw.line) ? LINE_SEGMENTS.filter((g) => raw.line.includes(g.id)).map((g) => g.id) : [];
+  state.seriesTerms = Math.max(0, Math.floor(Number(raw.seriesTerms) || 0));
+  state.seriesFirstLv = Math.max(0, Math.floor(Number(raw.seriesFirstLv) || 0));
+  state.irrationals = Big.from(raw.irrationals);
+  state.irrUpgrades = {};
+  for (const u of IRRATIONAL_UPGRADES) if (raw.irrUpgrades?.[u.id]) state.irrUpgrades[u.id] = true;
+  state.rootBest = Number(raw.rootBest) || 0;
+  state.rootRun = raw.rootRun === true;
+  state.rootPeak = Number(raw.rootPeak) || 0;
+  state.proof4 = PROOFS4.some((p) => p.id === raw.proof4) ? raw.proof4 : null;
+  state.proofs4 = {};
+  for (const p of PROOFS4) if (raw.proofs4?.[p.id]) state.proofs4[p.id] = true;
+  state.autoRational = raw.autoRational !== false;
+  state.autoFracUp = raw.autoFracUp !== false;
+  state.ratRunTime = Number(raw.ratRunTime) || 0;
+  state.ratReadyAt = Number.isFinite(raw.ratReadyAt) ? raw.ratReadyAt : null;
+  if (raw.layer3Memory && typeof raw.layer3Memory === 'object') {
+    state.layer3Memory = {
+      fracUpgrades: { ...raw.layer3Memory.fracUpgrades },
+      research: { ...raw.layer3Memory.research },
+      proofs3: { ...raw.layer3Memory.proofs3 },
+      proofs: { ...raw.layer3Memory.proofs },
+      proofs2: { ...raw.layer3Memory.proofs2 },
+    };
+  }
   state.alloc = [1, 1, 1];
   if (Array.isArray(raw.alloc) && raw.alloc.length === 3) state.alloc = raw.alloc.map((x) => Math.max(0, Math.floor(Number(x) || 0)));
   normalizeAlloc(state);
   state.seenTabs = {};
-  for (const k of ['digits', 'proofs', 'integers']) if (raw.seenTabs?.[k]) state.seenTabs[k] = true;
+  for (const k of ['digits', 'proofs', 'integers', 'fractions', 'decimals']) if (raw.seenTabs?.[k]) state.seenTabs[k] = true;
   // この記録を入れる前のセーブ：進み具合から出ていたはずのタブを補う
   if (state.expansions > 0) Object.assign(state.seenTabs, { digits: true, proofs: true, integers: true });
   if (Object.keys(state.proofs).length > 0) state.seenTabs.proofs = true;
@@ -348,6 +403,7 @@ export function globalMult(state) {
   if (has(state, 'placeValue')) mult = mult.mul(PLACE_VALUE_MULT);
   mult = mult.mul(Big.fromLog10(negCountLog(state)));
   if (state.fractionsTotal?.gt(0)) mult = mult.mul(state.fractionsTotal.add(1).pow(FRACTION_COUNT_EXPONENT));
+  if (state.decimalsTotal?.gt(0)) mult = mult.mul(state.decimalsTotal.add(1).pow(DECIMAL_COUNT_EXPONENT));
   const triple = inProof(state, 'naive') ? 0 : level(state, 'countTriple');
   if (triple > 0) mult = mult.mul(Big.fromLog10(triple * Math.log10(COUNT_TRIPLE_MULT)));
   return mult;
@@ -652,6 +708,7 @@ export function tick(state, dt) {
   }
   tickFactory(state, dt);
   tickResearch(state, dt);
+  tickLayer4(state, dt);
   state.playTime += dt;
   state.runTime += dt;
   // 自動購入は 0.2 秒ごと（素数探しなどの計算を毎フレームしないため）
@@ -661,6 +718,19 @@ export function tick(state, dt) {
     autoBuy(state);
     autoBuyDigitUpgrades(state);
     autoBuyFactory(state);
+    autoBuyFractions(state);
+    if (proof4GoalReached(state)) {
+      // 実数の証明は目標に届いたら自動で完成させる
+      state.lastProof4 = state.proof4;
+      state.lastRealGain = completeProof4(state);
+      return 0;
+    }
+    if (autoRationalReady(state)) {
+      state.lastRationalGain = rationalExpand(state);
+      state.lastProof3 = null;
+      state.lastAutoRational = true;
+      return 0;
+    }
     if (proof3GoalReached(state) && !state.proof && !state.proof2) {
       // 有理数の証明は目標に届いたら自動で完成させる
       state.lastProof3 = state.proof3;
@@ -794,8 +864,8 @@ export function resetLayer1(state) {
 
 export function expandGain(state) {
   if (!canExpand(state)) return ZERO;
-  const lg = Math.max(0, (state.digits.log10() - EXPAND_LOG10) / EXPAND_GAIN_DIVISOR) + allocLog(state, 0)
-    + expandNegExponent(state) * negEffectLog(state);
+  let lg = Math.max(0, (state.digits.log10() - EXPAND_LOG10) / EXPAND_GAIN_DIVISOR) + allocLog(state, 0)
+    + expandNegExponent(state) * negEffectLog(state) + lineBonus(state, 'intLog');
   let g = Big.fromLog10(lg).floor().max(EXPAND_MIN_GAIN);
   if (hasInt(state, 'expandBoost')) g = g.mul(EXPAND_BOOST_MULT);
   if (proven2(state, 'selfCalc')) g = g.mul(SELF_CALC_REWARD);
@@ -1100,9 +1170,9 @@ export function activeProof3(state) {
 export function denominator(state) {
   let d = ALLOC_BASE;
   for (const id of ['denom1', 'denom2', 'denom3']) if (hasFrac(state, id)) d += 1;
-  if (state.research?.done?.basics) d += 1;
-  if (state.research?.done?.irreducible) d += 1;
-  if (state.research?.done?.dense) d += 2;
+  if (researched(state, 'basics')) d += 1;
+  if (researched(state, 'irreducible')) d += 1;
+  if (researched(state, 'dense')) d += 2;
   if (proven3(state, 'evenRatio')) d += 1;
   if (proven3(state, 'noTheorem')) d += 1;
   return d;
@@ -1139,16 +1209,16 @@ export function evenAlloc(d) {
 
 // 割り振り先 i の効き目の倍率
 function allocCoefMult(state, i) {
-  let m = state.research?.done?.ratio ? RATIO_RESEARCH_MULT : 1;
-  if (i === 0 && state.research?.done?.common) m *= COMMON_MULT;
-  if (i === 1 && state.research?.done?.continued) m *= CONTINUED_MULT;
+  let m = researched(state, 'ratio') ? RATIO_RESEARCH_MULT : 1;
+  if (i === 0 && researched(state, 'common')) m *= COMMON_MULT;
+  if (i === 1 && researched(state, 'continued')) m *= CONTINUED_MULT;
   if (i === 1 && proven3(state, 'shortFactory')) m *= SHORT_FACTORY_REWARD;
   return m;
 }
 
 // 割り振り先 i の効果（log10）。p 点に対して coef × p^ALLOC_POWER
 export function allocLog(state, i) {
-  if (!state.rationals) return 0;
+  if (!state.rationals || inProof4(state, 'noAlloc')) return 0;
   const p = state.alloc?.[i] || 0;
   if (p <= 0) return 0;
   return ALLOC_TARGETS[i].coef * allocCoefMult(state, i) * p ** ALLOC_POWER;
@@ -1175,6 +1245,7 @@ function layer3NegBonusLog(state) {
   let b = allocLog(state, 1);
   if (state.fractionsTotal?.gt(0)) b += FRACTION_NEG_BONUS * state.fractionsTotal.add(1).log10();
   if (hasFrac(state, 'fracNeg1')) b += FRAC_NEG1_BONUS;
+  b += lineBonus(state, 'negLog');
   return b;
 }
 
@@ -1193,12 +1264,16 @@ export function fractionGain(state, force = false) {
   const over = Math.max(0, state.integers.log10() - RATIONAL_LOG10);
   let lg = fractionPower(state) * Math.log10(1 + over / FRACTION_GAIN_STEP);
   lg += fractionSelfExponent(state) * state.fractionsTotal.add(1).log10();
+  if (state.rootRun && lg > 0) lg *= rootPower(state);
   return Big.fromLog10(lg).floor().max(1);
 }
 
 // 累計の分数の効き目（指数）。有理数の拡張を重ねるほど強くなる
 export function fractionSelfExponent(state) {
-  return Math.min(1, FRACTION_SELF_BASE + FRACTION_SELF_PER_RUN * state.rationals);
+  if (inProof4(state, 'noSelf')) return FRACTION_SELF_BASE;
+  let bonus = lineBonus(state, 'fracSelf');
+  if (hasDec(state, 'decFracSelf')) bonus += DEC_FRAC_SELF;
+  return Math.min(1, FRACTION_SELF_BASE + FRACTION_SELF_PER_RUN * state.rationals + bonus);
 }
 
 // 得られる分数の指数
@@ -1206,14 +1281,19 @@ export function fractionPower(state) {
   let p = FRACTION_GAIN_POWER + allocLog(state, 2);
   if (hasFrac(state, 'fracGain1')) p += FRAC_GAIN1_POWER;
   if (hasFrac(state, 'fracGain2')) p += FRAC_GAIN2_POWER;
-  if (state.research?.done?.reduce) p += REDUCE_POWER;
-  if (state.research?.done?.repeating) p += REPEATING_POWER;
+  if (researched(state, 'reduce')) p += REDUCE_POWER;
+  if (researched(state, 'repeating')) p += REPEATING_POWER;
   if (proven3(state, 'noTheorem')) p += NO_THEOREM_POWER;
+  p += lineBonus(state, 'fracPow');
+  if (hasDec(state, 'decFracPow')) p += DEC_FRAC_POW;
+  if (hasIrr(state, 'irrFracPow')) p += IRR_FRAC_POW;
   return p;
 }
 
 // 第 2 層（と第 1 層）の進行をリセットする。第 3 層の今の周のやり直し
 export function resetLayer2(state) {
+  state.ratRunTime = 0;
+  state.ratReadyAt = null;
   const keptProofs = hasFrac(state, 'keepTheorems') ? { ...state.proofs } : {};
   state.integers = hasFrac(state, 'startIntegers') ? new Big(START_INTEGERS, 0) : ZERO;
   state.integersTotal = state.integers;
@@ -1274,7 +1354,14 @@ function applyFracKeeps(state, id) {
     for (const k of KEEP_AUTO_INT_UPGRADES) state.integerUpgrades[k] = true;
     if (!state.proof2) for (const k of BASIC_UPGRADES) state.upgrades[k] = true;
   }
-  if (id === 'keepTheorems') state.integerUpgrades.keepProofs = true;
+  if (id === 'keepTheorems') {
+    state.integerUpgrades.keepProofs = true;
+    // 第 4 層のリセットで失った第 1 層の証明を戻す
+    if (state.layer3Memory?.proofs) for (const k of Object.keys(state.layer3Memory.proofs)) state.proofs[k] = true;
+  }
+  if (id === 'keepProofs2' && state.layer3Memory?.proofs2) {
+    for (const k of Object.keys(state.layer3Memory.proofs2)) state.proofs2[k] = true;
+  }
   if (id === 'startIntegers' && state.integers.lt(START_INTEGERS)) {
     const add = new Big(START_INTEGERS, 0).sub(state.integers);
     state.integers = state.integers.add(add);
@@ -1381,4 +1468,365 @@ export function completeProof3(state) {
   normalizeAlloc(state);
   resetLayer2(state);
   return gain;
+}
+
+// ================= 第 4 層：実数 =================
+
+export function hasDec(state, id) {
+  return !!state.decUpgrades?.[id];
+}
+
+export function hasIrr(state, id) {
+  return !!state.irrUpgrades?.[id];
+}
+
+export function proven4(state, id) {
+  return !!state.proofs4?.[id];
+}
+
+export function proven4Count(state) {
+  return PROOFS4.filter((p) => proven4(state, p.id)).length;
+}
+
+export function inProof4(state, id) {
+  return state.proof4 === id;
+}
+
+export function activeProof4(state) {
+  return PROOFS4.find((p) => p.id === state.proof4) ?? null;
+}
+
+// 研究の効果（「研究の休み」の証明中は効かない）
+export function researched(state, id) {
+  if (inProof4(state, 'noResearch')) return false;
+  return !!state.research?.done?.[id];
+}
+
+// ---------- 数直線 ----------
+
+// 開拓した区間の効果の合計（kind ごと）
+export function lineBonus(state, kind) {
+  let b = 0;
+  for (const g of LINE_SEGMENTS) if (g.kind === kind && state.line?.includes(g.id)) b += g.amount;
+  return b;
+}
+
+export function lineCost(state) {
+  const n = state.line.length;
+  if (n >= LINE_COSTS.length) return null;
+  let lg = Big.from(LINE_COSTS[n]).log10();
+  if (hasIrr(state, 'irrLine')) lg -= IRR_LINE_LOG;
+  return Big.fromLog10(Math.max(0, lg));
+}
+
+// 区間の状態：'owned' | 'open'（隣が開拓済みで開拓できる）| 'gated'（証明が必要）| 'far'（まだ隣が開拓されていない）
+export function segmentState(state, g) {
+  if (state.line.includes(g.id)) return 'owned';
+  const inner = g.pos > 0 ? g.pos - 1 : g.pos + 1;
+  const innerOwned = inner === 0 || LINE_SEGMENTS.some((x) => x.pos === inner && state.line.includes(x.id));
+  if (!innerOwned) return 'far';
+  const need = LINE_PROOF_GATES[Math.abs(g.pos)] ?? 0;
+  if (proven4Count(state) < need) return 'gated';
+  return 'open';
+}
+
+export function exploreSegment(state, id) {
+  const g = LINE_SEGMENTS.find((x) => x.id === id);
+  if (!g || segmentState(state, g) !== 'open') return false;
+  const cost = lineCost(state);
+  if (!cost || state.decimals.lt(cost)) return false;
+  state.decimals = state.decimals.sub(cost).max(ZERO);
+  state.line.push(id);
+  return true;
+}
+
+// ---------- 級数 ----------
+
+export function seriesFirst(state) {
+  let a = SERIES_FIRST + state.seriesFirstLv;
+  if (hasIrr(state, 'irrFirst')) a *= 2;
+  return a;
+}
+
+export function seriesRatio(state) {
+  let r = SERIES_RATIO + lineBonus(state, 'seriesRatio');
+  if (hasIrr(state, 'irrSeries')) r += 0.05;
+  if (proven4(state, 'noAlloc')) r += NO_ALLOC_SERIES;
+  return Math.min(SERIES_RATIO_MAX, r);
+}
+
+// 合計 S = 初項 × (1 − 公比^項の数) / (1 − 公比)
+export function seriesSum(state) {
+  const r = seriesRatio(state);
+  return seriesFirst(state) * (1 - r ** state.seriesTerms) / (1 - r);
+}
+
+export function seriesLimit(state) {
+  return seriesFirst(state) / (1 - seriesRatio(state));
+}
+
+export function seriesTermCost(state) {
+  return Big.fromLog10(Math.log10(SERIES_TERM_BASE) + state.seriesTerms * Math.log10(SERIES_TERM_GROWTH));
+}
+
+export function buySeriesTerm(state) {
+  const cost = seriesTermCost(state);
+  if (state.decimals.lt(cost)) return false;
+  state.decimals = state.decimals.sub(cost).max(ZERO);
+  state.seriesTerms += 1;
+  return true;
+}
+
+export function seriesFirstCost(state) {
+  const lv = state.seriesFirstLv;
+  return Big.fromLog10(SERIES_FIRST_COST_LOG + SERIES_FIRST_COST_LIN * lv + SERIES_FIRST_COST_QUAD * lv * lv);
+}
+
+export function buySeriesFirst(state) {
+  if (!hasDec(state, 'seriesUnlock')) return false;
+  const cost = seriesFirstCost(state);
+  if (state.decimals.lt(cost)) return false;
+  state.decimals = state.decimals.sub(cost).max(ZERO);
+  state.seriesFirstLv += 1;
+  return true;
+}
+
+// ---------- 実数への拡張（第 4 層のリセット） ----------
+
+export function decimalPower(state) {
+  let p = DECIMAL_GAIN_POWER + lineBonus(state, 'decPow');
+  if (hasDec(state, 'decPow1')) p += DEC_POW1;
+  if (hasIrr(state, 'irrDecPow')) p += IRR_DEC_POW;
+  if (proven4(state, 'noResearch')) p += NO_RESEARCH_DEC_POW;
+  if (proven4(state, 'noSelf')) p += NO_SELF_DEC_POW;
+  return p;
+}
+
+export function decimalSelfExponent(state) {
+  let c = DECIMAL_SELF_BASE + DECIMAL_SELF_PER_RUN * state.reals;
+  if (hasIrr(state, 'irrSelf')) c += IRR_SELF;
+  return Math.min(1, c);
+}
+
+export function canRealExpand(state) {
+  if (state.proof || state.proof2 || state.proof3 || state.proof4 || state.rootRun) return false;
+  return canReachLayer4(state);
+}
+
+export function decimalGain(state, force = false) {
+  if (!force && !canRealExpand(state)) return ZERO;
+  const over = Math.max(0, state.fractions.log10() - REAL_LOG10);
+  let lg = decimalPower(state) * Math.log10(1 + over / DECIMAL_GAIN_STEP);
+  lg += decimalSelfExponent(state) * state.decimalsTotal.add(1).log10();
+  lg += seriesSum(state) + lineBonus(state, 'decLog');
+  if (hasDec(state, 'decGain1')) lg += DEC_GAIN1_LOG;
+  if (hasIrr(state, 'irrDec')) lg += IRR_DEC_LOG;
+  return Big.fromLog10(lg).floor().max(1);
+}
+
+// 第 3 層（と第 1・2 層）の進行をリセットする。第 4 層の今の周のやり直し
+export function resetLayer3(state) {
+  // 継承の強化を後から買ったときに戻せるよう、リセット前の状態を覚えておく
+  state.layer3Memory = {
+    fracUpgrades: { ...state.fracUpgrades },
+    research: { ...state.research.done },
+    proofs3: { ...state.proofs3 },
+    proofs: { ...state.proofs },
+    proofs2: { ...state.proofs2 },
+  };
+  const keepAll = hasDec(state, 'keepFracTree');
+  const kept = {};
+  for (const id of Object.keys(state.fracUpgrades)) {
+    if (keepAll || (hasDec(state, 'keepFracAuto') && KEEP_FRAC_AUTO_UPGRADES.includes(id))) kept[id] = true;
+  }
+  state.fracUpgrades = kept;
+  state.fractions = hasDec(state, 'startFractions') ? new Big(START_FRACTIONS, 0) : ZERO;
+  state.fractionsTotal = state.fractions;
+  const done = hasDec(state, 'keepResearch') ? state.research.done : {};
+  state.research = { current: null, progress: 0, done };
+  if (!hasDec(state, 'keepProofs3')) state.proofs3 = {};
+  state.proof3 = null;
+  normalizeAlloc(state);
+  resetLayer2(state);
+}
+
+export function realExpand(state) {
+  const gain = decimalGain(state);
+  if (gain.isZero()) return ZERO;
+  state.decimals = state.decimals.add(gain);
+  state.decimalsTotal = state.decimalsTotal.add(gain);
+  state.reals += 1;
+  resetLayer3(state);
+  return gain;
+}
+
+export function layer4Visible(state) {
+  return state.reals > 0 || canReachLayer4(state);
+}
+
+export function canReachLayer5(state) {
+  return state.decimals.gte(LAYER5_DECIMALS) && proven4Count(state) >= PROOFS4.length;
+}
+
+// ---------- 小数の強化 ----------
+
+export function decUpgradeState(state, u) {
+  if (hasDec(state, u.id)) return 'owned';
+  if (!u.requires.every((id) => hasDec(state, id))) return 'locked';
+  return state.decimals.gte(u.cost) ? 'affordable' : 'expensive';
+}
+
+export function buyDecUpgrade(state, id) {
+  const u = DECIMAL_UPGRADES.find((x) => x.id === id);
+  if (!u || decUpgradeState(state, u) !== 'affordable') return false;
+  state.decimals = state.decimals.sub(u.cost).max(ZERO);
+  state.decUpgrades[id] = true;
+  // 継承の強化は、買った時点の周にもすぐ効かせる（直前のリセットで失ったものを戻す）
+  const mem = state.layer3Memory;
+  if (mem) {
+    const restore = (ids) => {
+      for (const k of ids) {
+        if (!mem.fracUpgrades[k] || state.fracUpgrades[k]) continue;
+        state.fracUpgrades[k] = true;
+        applyFracKeeps(state, k);
+      }
+    };
+    if (id === 'keepFracAuto') restore(KEEP_FRAC_AUTO_UPGRADES);
+    if (id === 'keepFracTree') restore(Object.keys(mem.fracUpgrades));
+    if (id === 'keepResearch') Object.assign(state.research.done, mem.research);
+    if (id === 'keepProofs3') Object.assign(state.proofs3, mem.proofs3);
+    normalizeAlloc(state);
+  }
+  if (id === 'startFractions' && state.fractions.lt(START_FRACTIONS)) {
+    const add = new Big(START_FRACTIONS, 0).sub(state.fractions);
+    state.fractions = state.fractions.add(add);
+    state.fractionsTotal = state.fractionsTotal.add(add);
+  }
+  return true;
+}
+
+// 自動の有理数の拡張：拡張できるようになってから、そこまでの時間の半分（最低 60 秒）たったら
+const AUTO_RATIONAL_WAIT = 0.5;
+const AUTO_RATIONAL_MIN = 60;
+export function autoRationalReady(state) {
+  if (!hasDec(state, 'autoRational') || !state.autoRational || !canRationalExpand(state)) return false;
+  if (state.ratReadyAt === null) state.ratReadyAt = state.ratRunTime;
+  return state.ratRunTime >= state.ratReadyAt + Math.max(AUTO_RATIONAL_MIN, state.ratReadyAt * AUTO_RATIONAL_WAIT);
+}
+
+// 分数の強化の自動化：分数の強化と研究を安い順に買う
+function autoBuyFractions(state) {
+  if (!hasDec(state, 'autoFracUp') || !state.autoFracUp) return;
+  for (let k = 0; k < 50; k++) {
+    let best = null;
+    for (const u of FRACTION_UPGRADES) {
+      if (fracUpgradeState(state, u) !== 'affordable') continue;
+      if (!best || Big.from(u.cost).lt(best.cost)) best = { cost: Big.from(u.cost), buy: () => buyFracUpgrade(state, u.id) };
+    }
+    for (const r of RESEARCH) {
+      if (researchState(state, r) !== 'affordable') continue;
+      if (!best || Big.from(r.cost).lt(best.cost)) best = { cost: Big.from(r.cost), buy: () => startResearch(state, r.id) };
+    }
+    if (!best || !best.buy()) break;
+  }
+}
+
+// ---------- 開平の周と無理数 ----------
+
+export function rootPower(state) {
+  let p = ROOT_POWER + lineBonus(state, 'rootPow');
+  for (const u of IRRATIONAL_UPGRADES) if (u.rootPow && hasIrr(state, u.id)) p += u.rootPow;
+  return Math.min(1, p);
+}
+
+// 届いた分数の桁数 L に対する無理数の累計
+export function irrationalsFor(l) {
+  if (l < ROOT_MIN) return 0;
+  return Math.floor(2 ** ((l - ROOT_MIN) / ROOT_STEP));
+}
+
+export function rootAvailable(state) {
+  return state.reals > 0;
+}
+
+export function startRoot(state) {
+  if (!rootAvailable(state) || state.rootRun || state.proof || state.proof2 || state.proof3 || state.proof4) return false;
+  state.rootRun = true;
+  state.rootPeak = 0;
+  resetLayer3(state);
+  return true;
+}
+
+// 今終えたらもらえる無理数
+export function rootReward(state) {
+  if (!state.rootRun) return 0;
+  return Math.max(0, irrationalsFor(state.rootPeak) - irrationalsFor(state.rootBest));
+}
+
+export function finishRoot(state) {
+  if (!state.rootRun) return 0;
+  const gain = rootReward(state);
+  state.irrationals = state.irrationals.add(gain);
+  state.rootBest = Math.max(state.rootBest, state.rootPeak);
+  state.rootRun = false;
+  state.rootPeak = 0;
+  resetLayer3(state);
+  return gain;
+}
+
+export function irrUpgradeState(state, u) {
+  if (hasIrr(state, u.id)) return 'owned';
+  if (u.proofs4 && proven4Count(state) < u.proofs4) return 'locked';
+  return state.irrationals.gte(u.cost) ? 'affordable' : 'expensive';
+}
+
+export function buyIrrUpgrade(state, id) {
+  const u = IRRATIONAL_UPGRADES.find((x) => x.id === id);
+  if (!u || irrUpgradeState(state, u) !== 'affordable') return false;
+  state.irrationals = state.irrationals.sub(u.cost).max(ZERO);
+  state.irrUpgrades[id] = true;
+  return true;
+}
+
+// ---------- 実数の証明 ----------
+
+export function proofs4Available(state) {
+  return state.reals > 0;
+}
+
+export function proof4GoalReached(state) {
+  const p = activeProof4(state);
+  return !!p && state.fractions.log10() >= p.goal;
+}
+
+export function startProof4(state, id) {
+  if (!proofs4Available(state) || state.proof4 || state.proof3 || state.proof2 || state.proof || state.rootRun) return false;
+  if (proven4(state, id) || !PROOFS4.some((p) => p.id === id)) return false;
+  state.proof4 = id;
+  resetLayer3(state);
+  return true;
+}
+
+export function abandonProof4(state) {
+  if (!state.proof4) return false;
+  state.proof4 = null;
+  resetLayer3(state);
+  return true;
+}
+
+export function completeProof4(state) {
+  if (!proof4GoalReached(state)) return ZERO;
+  state.proofs4[state.proof4] = true;
+  state.proof4 = null;
+  const gain = decimalGain(state, true);
+  state.decimals = state.decimals.add(gain);
+  state.decimalsTotal = state.decimalsTotal.add(gain);
+  state.reals += 1;
+  resetLayer3(state);
+  return gain;
+}
+
+function tickLayer4(state, dt) {
+  state.ratRunTime = (state.ratRunTime || 0) + dt;
+  if (state.rootRun) state.rootPeak = Math.max(state.rootPeak, state.fractions.log10());
 }
