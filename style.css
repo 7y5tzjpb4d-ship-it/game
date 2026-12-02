@@ -891,3 +891,117 @@ body[data-layer="3"] .bar-fill { border-radius: 0; }
 #proofs3 .proof.proven { border-color: #d0681e; }
 #proofs3 .proof.proven .proof-status { color: #d0681e; }
 #proofs3 .proof-start { background: #d0681e; color: #fff8f0; }
+
+/* ---------- 第 4 層：計算尺（黒地に金の目盛り） ---------- */
+body[data-layer="4"] {
+  --bg: #121212;
+  --surface: #1b1a17;
+  --surface-2: #26241f;
+  --border: #5c5038;
+  --text: #ece3cf;
+  --muted: #a89c82;
+  --accent: #d4af37;          /* 金 */
+  --accent-ink: #15130d;
+  --gene: #e8c766;
+  --gene-ink: #15130d;
+  --warn: #e0806a;
+  --disabled: #2a2822;
+  --radius: 3px;
+  --frame: #0b0b0b;
+  --tick: rgba(212, 175, 55, 0.22);
+  --tick-major: rgba(212, 175, 55, 0.45);
+  color-scheme: dark;
+  font-family: "Shippori Mincho", "Hiragino Mincho ProN", serif;
+  /* 下端に計算尺の目盛り */
+  background:
+    linear-gradient(180deg, transparent calc(100% - 26px), #0b0b0b calc(100% - 26px)),
+    repeating-linear-gradient(90deg, var(--tick-major) 0 1px, transparent 1px 50px),
+    repeating-linear-gradient(90deg, var(--tick) 0 1px, transparent 1px 10px),
+    #121212;
+  background-size: 100% 100%, 100% 14px, 100% 8px, auto;
+  background-position: 0 0, 0 0, 0 0, 0 0;
+  background-repeat: no-repeat, repeat-x, repeat-x, no-repeat;
+}
+body[data-layer="4"] .top,
+body[data-layer="4"] .tabs {
+  background: #0b0b0b;
+  border-color: var(--accent);
+}
+body[data-layer="4"] .top { border-bottom: 1px solid var(--accent); }
+body[data-layer="4"] .tabs { border-top: 1px solid var(--accent); }
+body[data-layer="4"] .top-energy,
+body[data-layer="4"] .tier-count,
+body[data-layer="4"] .genes-count,
+body[data-layer="4"] .buy,
+body[data-layer="4"] .top-rate,
+body[data-layer="4"] .stats dd {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+body[data-layer="4"] .top-energy { color: var(--accent); }
+body[data-layer="4"] .tabs button { color: var(--muted); }
+body[data-layer="4"] .tabs button.active { color: var(--accent); }
+body[data-layer="4"] .tier,
+body[data-layer="4"] .upgrade,
+body[data-layer="4"] .proof,
+body[data-layer="4"] .genes-head,
+body[data-layer="4"] .expand,
+body[data-layer="4"] .proof-banner,
+body[data-layer="4"] .frac-node,
+body[data-layer="4"] .series {
+  background: linear-gradient(180deg, #1f1d18, #17160f);
+  border: 1px solid var(--border);
+  border-top: 1px solid var(--accent);
+  border-radius: 3px;
+}
+body[data-layer="4"] h2 { color: var(--accent); letter-spacing: 0.12em; font-weight: 700; }
+body[data-layer="4"] .genes-count { color: var(--accent); }
+body[data-layer="4"] .toast { background: #0b0b0b; color: var(--accent); border: 1px solid var(--accent); }
+body[data-layer="4"] textarea { background: #1b1a17; color: var(--text); }
+body[data-layer="4"] .upgrade.owned,
+body[data-layer="4"] .frac-node.owned { border-color: var(--accent); }
+
+/* ---------- 小数タブ ---------- */
+.line-ruler {
+  display: flex;
+  align-items: stretch;
+  margin: 8px 0 14px;
+  border-bottom: 2px solid var(--accent);
+  height: 54px;
+}
+.line-seg {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  border-left: 1px solid var(--border);
+  background: repeating-linear-gradient(90deg, transparent 0 9px, var(--border) 9px 10px) bottom / 100% 8px no-repeat;
+  opacity: 0.45;
+}
+.line-seg.open { opacity: 0.8; }
+.line-seg.owned { opacity: 1; color: var(--accent); background-color: rgba(212, 175, 55, 0.12); }
+.line-zero {
+  display: flex;
+  align-items: flex-end;
+  padding: 0 2px 6px;
+  font-size: 12px;
+  color: var(--accent);
+  border-left: 2px solid var(--accent);
+}
+.line-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.line-value { font-size: 12px; color: var(--muted); font-weight: 400; }
+.line-item.locked { opacity: 0.5; }
+.series { padding: 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.series-sum { font-weight: 700; margin-bottom: 8px; }
+.series-terms { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.root-head { margin-bottom: 10px; }
+#root-start { width: 100%; margin-bottom: 8px; }
+.root-banner, .proof4-banner { border-color: #d4af37 !important; }
+.root-banner .proof-banner-title, .proof4-banner .proof-banner-title { color: #d4af37; }
+.root-banner .bar-fill, .proof4-banner .bar-fill { background: #d4af37; }
+#proofs4 .proof { border-color: rgba(212, 175, 55, 0.55); }
+#proofs4 .proof.proven { border-color: #d4af37; }
+#proofs4 .proof-start, #root-start { background: #d4af37; color: #15130d; }

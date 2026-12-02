@@ -16,16 +16,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Zen+Kaku+Gothic+New:wght@400;700&family=IBM+Plex+Mono:wght@500;600&family=Shippori+Mincho:wght@500;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
   <!-- 更新のたびに v を上げる。HTML と JS が食い違ったまま古いキャッシュが使われるのを防ぐ（tools/test.js で確認） -->
   <script type="importmap">
   {
     "imports": {
-      "./src/main.js": "./src/main.js?v=18",
-      "./src/ui.js": "./src/ui.js?v=18",
-      "./src/logic.js": "./src/logic.js?v=18",
-      "./src/data.js": "./src/data.js?v=18",
-      "./src/big.js": "./src/big.js?v=18"
+      "./src/main.js": "./src/main.js?v=19",
+      "./src/ui.js": "./src/ui.js?v=19",
+      "./src/logic.js": "./src/logic.js?v=19",
+      "./src/data.js": "./src/data.js?v=19",
+      "./src/big.js": "./src/big.js?v=19"
     }
   }
   </script>
@@ -58,6 +58,25 @@
         <div class="proof-banner-actions">
           <span class="proof2-note">目標に届くと自動で完成する</span>
           <button type="button" class="proof-abandon" id="proof2-abandon">やめる</button>
+        </div>
+      </div>
+      <div class="proof-banner root-banner hidden" id="root-banner">
+        <div class="proof-banner-title">開平の周：得られる分数が ^<span id="root-banner-power"></span> になる</div>
+        <div class="goal-text" id="root-banner-text"></div>
+        <div class="bar"><div class="bar-fill" id="root-banner-bar"></div></div>
+        <div class="proof-banner-actions">
+          <span class="proof2-note" id="root-banner-reward"></span>
+          <button type="button" class="proof-complete" id="root-finish">終える</button>
+        </div>
+      </div>
+      <div class="proof-banner proof4-banner hidden" id="proof4-banner">
+        <div class="proof-banner-title">実数の証明中：<span id="proof4-banner-name"></span></div>
+        <div class="proof-banner-rule" id="proof4-banner-rule"></div>
+        <div class="goal-text" id="proof4-banner-text"></div>
+        <div class="bar"><div class="bar-fill" id="proof4-banner-bar"></div></div>
+        <div class="proof-banner-actions">
+          <span class="proof2-note">目標に届くと自動で完成する</span>
+          <button type="button" class="proof-abandon" id="proof4-abandon">やめる</button>
         </div>
       </div>
       <div class="proof-banner proof3-banner hidden" id="proof3-banner">
@@ -238,8 +257,72 @@
         <div class="expand-desc">分数を貯め、有理数の証明を 3 つ完成させると、数の世界を「実数」へ広げられる。</div>
         <div class="goal-text" id="layer4-text"></div>
         <div class="bar"><div class="bar-fill" id="layer4-bar"></div></div>
-        <button type="button" class="expand-btn" disabled>第 4 層は準備中</button>
+        <button type="button" class="expand-btn" id="layer4-btn" disabled>拡張する</button>
       </div>
+      </div>
+    </section>
+
+    <!-- 小数（第 4 層） -->
+    <section class="panel" data-panel="decimals">
+      <div class="genes-head">
+        <div class="genes-count"><span id="decimals">0</span> 小数</div>
+        <div class="genes-sub" id="decimals-sub"></div>
+      </div>
+      <nav class="subtabs" data-subtabs="decimals">
+        <button type="button" data-sub="line">数直線</button>
+        <button type="button" data-sub="series">級数</button>
+        <button type="button" data-sub="root">開平</button>
+        <button type="button" data-sub="up">強化</button>
+        <button type="button" data-sub="next">次の層へ</button>
+      </nav>
+      <div class="sub" data-sub-panel="decimals:line">
+        <p class="note">0 から左右へ 1 区間ずつ開拓する。区間の中の数を見つけると、ずっと続く効果が手に入る。値段は開拓した数で決まり、どちらへ広げても同じ。遠い区間は実数の証明を完成させると開拓できる。</p>
+        <div class="line-ruler" id="line-ruler"></div>
+        <ul class="line-list" id="line-list"></ul>
+      </div>
+      <div class="sub" data-sub-panel="decimals:series">
+        <p class="note">項を買うたびに、初項 × 公比^k が合計に足され、合計は上限（初項 ÷ (1 − 公比)）に近づく。合計 S に応じて、得られる小数が ×10^S になる。上限そのものは、初項と公比を上げると伸びる。</p>
+        <div class="series" id="series">
+          <div class="series-sum" id="series-sum"></div>
+          <div class="bar"><div class="bar-fill" id="series-bar"></div></div>
+          <div class="series-terms" id="series-terms"></div>
+        </div>
+        <ul class="upgrades">
+          <li class="upgrade">
+            <div class="upgrade-body"><div class="upgrade-name">項を足す <span class="upgrade-level" id="series-n"></span></div><div class="upgrade-desc" id="series-next"></div></div>
+            <button type="button" class="buy" id="series-term"></button>
+          </li>
+          <li class="upgrade" id="series-first-row">
+            <div class="upgrade-body"><div class="upgrade-name">初項を上げる <span class="upgrade-level" id="series-a"></span></div><div class="upgrade-desc">初項 +1（上限が上がる）</div></div>
+            <button type="button" class="buy" id="series-first"></button>
+          </li>
+        </ul>
+      </div>
+      <div class="sub" data-sub-panel="decimals:root">
+        <p class="note">開平の周を始めると、第 4 層の今の周がやり直しになり（小数はもらえません）、有理数の拡張で得られる分数が平方根（^0.5）になる。分数を 1e20 より伸ばしてから終えると、届いた分数に応じて「無理数」がもらえる（自己ベストを超えた分だけ）。</p>
+        <div class="genes-head root-head">
+          <div class="genes-count"><span id="irrationals">0</span> 無理数</div>
+          <div class="genes-sub" id="irrationals-sub"></div>
+        </div>
+        <button type="button" class="proof-start" id="root-start">開平の周を始める</button>
+        <h2>無理数の強化</h2>
+        <ul class="upgrades" id="irr-upgrades"></ul>
+      </div>
+      <div class="sub" data-sub-panel="decimals:up">
+        <div class="toolbar toggles">
+          <button type="button" class="toggle hidden" id="auto-rational-toggle">自動の有理数の拡張 ON</button>
+          <button type="button" class="toggle hidden" id="auto-frac-up-toggle">分数の強化の自動化 ON</button>
+        </div>
+        <div class="frac-tree" id="dec-tree"></div>
+      </div>
+      <div class="sub" data-sub-panel="decimals:next">
+        <div class="expand" id="layer5">
+          <div class="expand-title">拡張：次の層</div>
+          <div class="expand-desc">小数を貯め、実数の証明を 3 つ完成させると、次の層への入口が開く。</div>
+          <div class="goal-text" id="layer5-text"></div>
+          <div class="bar"><div class="bar-fill" id="layer5-bar"></div></div>
+          <button type="button" class="expand-btn" disabled>第 5 層は準備中</button>
+        </div>
       </div>
     </section>
 
@@ -249,6 +332,7 @@
         <button type="button" data-sub="p1">自然数</button>
         <button type="button" data-sub="p2">整数</button>
         <button type="button" data-sub="p3">有理数</button>
+        <button type="button" data-sub="p4">実数</button>
       </nav>
       <div class="sub" data-sub-panel="proofs:p1">
       <p class="note">証明を始めると、今の周がリセットされ（桁はもらえません）、制約付きの周になります。この周で数えた合計が目標に届けば完成。定理（永続的な効果）が手に入り、通常の繰り上がりと同じだけ桁ももらえます。証明は 1 つずつ順番に開きます。</p>
@@ -265,6 +349,10 @@
         <p class="note">開始すると第 3 層の今の周がやり直しになり（分数はもらえません）、制約付きで第 1・2 層を遊び直します。所持している整数が目標に届くと自動で完成し、定理が手に入って、通常の有理数の拡張と同じだけ分数ももらえます。</p>
         <ul class="proofs" id="proofs3"></ul>
       </div>
+      </div>
+      <div class="sub" data-sub-panel="proofs:p4">
+        <p class="note">開始すると第 4 層の今の周がやり直しになり（小数はもらえません）、制約付きで第 1〜3 層を遊び直します。所持している分数が目標に届くと自動で完成し、定理が手に入って、通常の実数への拡張と同じだけ小数ももらえます。</p>
+        <ul class="proofs" id="proofs4"></ul>
       </div>
     </section>
 
@@ -292,6 +380,7 @@
     <button type="button" class="hidden" data-tab="digits"><span class="tab-icon">0</span>桁</button>
     <button type="button" class="hidden" data-tab="integers"><span class="tab-icon">−</span>整数</button>
     <button type="button" class="hidden" data-tab="fractions"><span class="tab-icon">½</span>分数</button>
+    <button type="button" class="hidden" data-tab="decimals"><span class="tab-icon">.1</span>小数</button>
     <button type="button" class="hidden" data-tab="proofs"><span class="tab-icon">∴</span>証明</button>
     <button type="button" data-tab="settings"><span class="tab-icon">⚙&#xFE0E;</span>設定</button>
   </nav>

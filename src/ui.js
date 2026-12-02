@@ -3,7 +3,8 @@ import { Big, format } from './big.js';
 import {
   TIERS, UPGRADES, REPEATABLES, PROOFS, PROOFS2, CARRY_LOG10, HCN, EXPAND_DIGITS, FEW_TOOLS_LIMIT,
   FACTORY, INTEGER_UPGRADES, LAYER3_INTEGERS, INTEGER_REPEATABLES, NEG_SOFTCAP,
-  ALLOC_TARGETS, FRACTION_COUNT_EXPONENT, FRACTION_UPGRADES, FRACTION_BRANCHES, RESEARCH, PROOFS3, LAYER4_FRACTIONS, RATIONAL_LOG10,
+  LINE_SEGMENTS, IRRATIONAL_UPGRADES, DECIMAL_UPGRADES, DECIMAL_BRANCHES, PROOFS4, LAYER5_DECIMALS, ROOT_MIN,
+  DECIMAL_COUNT_EXPONENT, ALLOC_TARGETS, FRACTION_COUNT_EXPONENT, FRACTION_UPGRADES, FRACTION_BRANCHES, RESEARCH, PROOFS3, LAYER4_FRACTIONS, RATIONAL_LOG10,
 } from './data.js';
 import {
   tierCost, bulkCost, tierMult, tierProduction, countPerSec, isTierUnlocked, maxAffordable,
@@ -20,12 +21,17 @@ import {
   hasFrac, proven3, proven3Count, inProof3, activeProof3, denominator, allocLog, canChangeAlloc, setAlloc,
   canRationalExpand, fractionGain, rationalExpand, layer3Visible, fracUpgradeState, buyFracUpgrade,
   researchState, startResearch, fractionPower, researchRemaining, proofs3Available, startProof3, abandonProof3,
+  hasDec, hasIrr, proven4, proven4Count, inProof4, activeProof4, lineCost, segmentState, exploreSegment,
+  seriesFirst, seriesRatio, seriesSum, seriesLimit, seriesTermCost, buySeriesTerm, seriesFirstCost, buySeriesFirst,
+  decimalPower, decimalSelfExponent, canRealExpand, decimalGain, realExpand, decUpgradeState, buyDecUpgrade,
+  rootPower, rootAvailable, startRoot, rootReward, finishRoot, irrUpgradeState, buyIrrUpgrade, irrationalsFor,
+  proofs4Available, startProof4, abandonProof4,
 } from './logic.js';
 
 const $ = (sel) => document.querySelector(sel);
 
 // タブが属する層（テーマの切り替えに使う）。ここにないタブは今いる層のテーマ
-const TAB_LAYER = { count: '1', digits: '1', proofs: '1', integers: '2', fractions: '3' };
+const TAB_LAYER = { count: '1', digits: '1', proofs: '1', integers: '2', fractions: '3', decimals: '4' };
 
 function fmtTime(sec) {
   sec = Math.floor(sec);
@@ -55,6 +61,7 @@ export class UI {
     this.buildAlloc();
     this.buildResearch();
     this.buildFracTree();
+    this.buildLayer4();
     this.allocDraft = null;
     // サブメニューの選択と、タブ・サブメニューごとのスクロール位置
     this.subTab = {};
@@ -338,7 +345,163 @@ export class UI {
     }
   }
 
+  buildLayer4() {
+    // 数直線：目盛りの絵と、区間の一覧
+    const ruler = $('#line-ruler');
+    ruler.innerHTML = [...LINE_SEGMENTS].sort((a, b) => a.pos - b.pos)
+      .map((g) => `<div class="line-seg" data-seg-cell="${g.id}"><span>${g.name}</span></div>`).join('')
+      .replace(/(<div class="line-seg" data-seg-cell="p1">)/, '<div class="line-zero">0</div>$1');
+    const list = $('#line-list');
+    list.innerHTML = '';
+    this.lineEls = [...LINE_SEGMENTS].sort((a, b) => Math.abs(a.pos) - Math.abs(b.pos) || b.pos - a.pos).map((g) => {
+      const li = document.createElement('li');
+      li.className = 'upgrade line-item';
+      li.innerHTML = `
+        <div class="upgrade-body">
+          <div class="upgrade-name">${g.name} <span class="line-value">${g.value}</span></div>
+          <div class="upgrade-desc">${g.range}：${g.effect}</div>
+          <div class="upgrade-req"></div>
+        </div>
+        <button type="button" class="buy" data-seg="${g.id}"></button>`;
+      list.appendChild(li);
+      return { li, g, req: li.querySelector('.upgrade-req'), buy: li.querySelector('.buy'), cell: ruler.querySelector(`[data-seg-cell="${g.id}"]`) };
+    });
+    // 無理数の強化
+    const irr = $('#irr-upgrades');
+    irr.innerHTML = '';
+    this.irrEls = IRRATIONAL_UPGRADES.map((u) => {
+      const li = document.createElement('li');
+      li.className = 'upgrade';
+      li.innerHTML = `
+        <div class="upgrade-body">
+          <div class="upgrade-name">${u.name}</div>
+          <div class="upgrade-desc">${u.desc}</div>
+          ${u.proofs4 ? `<div class="upgrade-req">必要：実数の証明 ${u.proofs4} つ</div>` : ''}
+        </div>
+        <button type="button" class="buy" data-irr="${u.id}"></button>`;
+      irr.appendChild(li);
+      return { li, buy: li.querySelector('.buy'), u };
+    });
+    // 小数の強化（系統図）
+    const tree = $('#dec-tree');
+    tree.innerHTML = '';
+    this.decEls = [];
+    for (const b of DECIMAL_BRANCHES) {
+      const div = document.createElement('div');
+      div.className = 'frac-branch';
+      div.innerHTML = `<div class="frac-branch-name">${b.name}</div><ul class="frac-branch-list"></ul>`;
+      const ul = div.querySelector('ul');
+      for (const u of DECIMAL_UPGRADES.filter((x) => x.branch === b.id)) {
+        const li = document.createElement('li');
+        li.className = 'frac-node';
+        li.innerHTML = `
+          <div class="upgrade-body">
+            <div class="upgrade-name">${u.name}</div>
+            <div class="upgrade-desc">${u.desc}</div>
+          </div>
+          <button type="button" class="buy" data-dec="${u.id}"></button>`;
+        ul.appendChild(li);
+        this.decEls.push({ li, buy: li.querySelector('.buy'), u });
+      }
+      tree.appendChild(div);
+    }
+    // 実数の証明
+    const pl = $('#proofs4');
+    pl.innerHTML = '';
+    this.proof4Els = PROOFS4.map((p) => {
+      const li = document.createElement('li');
+      li.className = 'proof';
+      li.innerHTML = `
+        <div class="proof-head">
+          <span class="proof-name">${p.name}</span>
+          <span class="proof-status"></span>
+        </div>
+        <div class="proof-line"><b>制約</b>　${p.rule}</div>
+        <div class="proof-line"><b>目標</b>　所持している分数 1e${p.goal}</div>
+        <div class="proof-line"><b>定理</b>　${p.reward}</div>
+        <button type="button" class="proof-start" data-proof4="${p.id}">挑戦する</button>`;
+      pl.appendChild(li);
+      return { li, status: li.querySelector('.proof-status'), btn: li.querySelector('.proof-start'), p };
+    });
+  }
+
+  bindLayer4Events() {
+    const save = () => { this.game.save(); this.render(); };
+    $('#layer4-btn').addEventListener('click', () => {
+      const gain = decimalGain(this.state);
+      if (gain.isZero()) return;
+      const first = this.state.reals === 0;
+      const ok = window.confirm(first
+        ? `実数へ拡張すると、第 1〜3 層（分数・分数の強化・研究・配分・有理数の証明を含む）がすべてリセットされます。\n代わりに「小数」を ${format(gain)} 個手に入れ、数直線の開拓・級数・小数の強化に使えます。\n拡張しますか？`
+        : `実数へ拡張しますか？（小数 +${format(gain)}）\n第 1〜3 層がリセットされます。`);
+      if (!ok) return;
+      realExpand(this.state);
+      this.allocDraft = null;
+      this.game.save();
+      this.toast(first ? `無限に続く小数の発見！\n数の世界が「実数」へ広がった。小数 +${format(gain)}` : `実数への拡張！ 小数 +${format(gain)}`, first ? 4000 : 2500);
+      this.showTab(first ? 'decimals' : 'count');
+    });
+    $('#line-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-seg]');
+      if (btn && exploreSegment(this.state, btn.dataset.seg)) {
+        const g = LINE_SEGMENTS.find((x) => x.id === btn.dataset.seg);
+        this.toast(`${g.name}（${g.value}）を見つけた！\n${g.effect}`, 3000);
+        save();
+      }
+    });
+    $('#series-term').addEventListener('click', () => { if (buySeriesTerm(this.state)) save(); });
+    $('#series-first').addEventListener('click', () => { if (buySeriesFirst(this.state)) save(); });
+    $('#root-start').addEventListener('click', () => {
+      if (!window.confirm(`開平の周を始めますか？\n第 4 層の今の周がやり直しになり（小数はもらえません）、有理数の拡張で得られる分数が ^${rootPower(this.state).toFixed(2)} になります。\n分数を 1e${ROOT_MIN} より伸ばしてから終えると、無理数がもらえます。`)) return;
+      if (startRoot(this.state)) {
+        this.game.save();
+        this.showTab('count');
+      }
+    });
+    $('#root-finish').addEventListener('click', () => {
+      const reward = rootReward(this.state);
+      if (!window.confirm(`開平の周を終えますか？\n無理数 +${format(reward)}\n第 4 層の今の周がやり直しになります。`)) return;
+      const gain = finishRoot(this.state);
+      this.toast(gain > 0 ? `開平の周を終えた。無理数 +${format(gain)}` : '開平の周を終えた（自己ベストを超えなかったので、無理数は増えない）', 3000);
+      save();
+    });
+    $('#irr-upgrades').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-irr]');
+      if (btn && buyIrrUpgrade(this.state, btn.dataset.irr)) save();
+    });
+    $('#dec-tree').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-dec]');
+      if (btn && buyDecUpgrade(this.state, btn.dataset.dec)) save();
+    });
+    $('#auto-rational-toggle').addEventListener('click', () => {
+      this.state.autoRational = !this.state.autoRational;
+      this.render();
+    });
+    $('#auto-frac-up-toggle').addEventListener('click', () => {
+      this.state.autoFracUp = !this.state.autoFracUp;
+      this.render();
+    });
+    $('#proofs4').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-proof4]');
+      if (!btn) return;
+      const p = PROOFS4.find((x) => x.id === btn.dataset.proof4);
+      if (!window.confirm(`実数の証明「${p.name}」を始めますか？\n第 4 層の今の周がやり直しになり、小数はもらえません。\n制約：${p.rule}\n目標：所持している分数 1e${p.goal}`)) return;
+      if (startProof4(this.state, p.id)) {
+        this.allocDraft = null;
+        this.game.save();
+        this.showTab('count');
+      }
+    });
+    $('#proof4-abandon').addEventListener('click', () => {
+      const p = activeProof4(this.state);
+      if (!p || !window.confirm(`実数の証明「${p.name}」をやめますか？\n第 4 層の今の周がやり直しになり、小数はもらえません。`)) return;
+      abandonProof4(this.state);
+      save();
+    });
+  }
+
   bindEvents() {
+    this.bindLayer4Events();
     // 購入ボタン：タップで 1 回、長押しで連続購入
     const tiers = $('#tiers');
     let repeatTimer = null;
@@ -754,6 +917,7 @@ export class UI {
     if (tab === 'proofs' && sub === 'p1') return true;
     if (tab === 'proofs' && sub === 'p2') return proofs2Available(s) || s.rationals > 0;
     if (tab === 'proofs' && sub === 'p3') return proofs3Available(s);
+    if (tab === 'proofs' && sub === 'p4') return proofs4Available(s);
     return true;
   }
 
@@ -763,7 +927,8 @@ export class UI {
     const ready = {
       digits: canExpand(s) && !s.proof && !s.proof2,
       integers: canRationalExpand(s),
-      fractions: false,
+      fractions: canRealExpand(s),
+      decimals: false,
     };
     document.querySelectorAll('[data-subtabs]').forEach((nav) => {
       const tab = nav.dataset.subtabs;
@@ -797,11 +962,11 @@ export class UI {
   // 設定タブは、今いる層のテーマ
   applyTheme() {
     const active = document.querySelector('[data-tab].active')?.dataset.tab;
-    const current = this.state.rationals > 0 ? '3' : this.state.expansions > 0 ? '2' : '1';
+    const current = this.state.reals > 0 ? '4' : this.state.rationals > 0 ? '3' : this.state.expansions > 0 ? '2' : '1';
     const layer = TAB_LAYER[active] ?? current;
     if (document.body.dataset.layer === layer) return;
     document.body.dataset.layer = layer;
-    const color = getComputedStyle(document.body).getPropertyValue(layer === '1' ? '--frame-dark' : layer === '2' ? '--surface' : '--bg').trim();
+    const color = getComputedStyle(document.body).getPropertyValue(layer === '1' ? '--frame-dark' : layer === '2' ? '--surface' : layer === '4' ? '--frame' : '--bg').trim();
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color || '#1f3a2e');
   }
 
@@ -850,6 +1015,11 @@ export class UI {
       && RESEARCH.some((r) => researchState(s, r) === 'affordable'));
     if (document.querySelector('[data-panel="fractions"]').classList.contains('active')) this.renderFractions();
 
+    const decTab = document.querySelector('[data-tab="decimals"]');
+    decTab.classList.toggle('hidden', !this.tabSeen('decimals', s.reals > 0));
+    decTab.classList.toggle('badge', s.reals > 0 && DECIMAL_UPGRADES.some((u) => decUpgradeState(s, u) === 'affordable'));
+    if (document.querySelector('[data-panel="decimals"]').classList.contains('active')) this.renderDecimals();
+
     proofsTab.classList.toggle('hidden', !this.tabSeen('proofs', proofsAvailable(s) || proofs2Available(s) || proofs3Available(s)));
     proofsTab.classList.toggle('badge', proofsAvailable(s) && !s.proof && PROOFS.some((p) => !proven(s, p.id) && proofUnlocked(s, p.id)) && provenCount(s) === 0);
 
@@ -886,6 +1056,26 @@ export class UI {
 
   renderProofBanner() {
     const s = this.state;
+    $('#root-banner').classList.toggle('hidden', !s.rootRun);
+    if (s.rootRun) {
+      $('#root-banner-power').textContent = rootPower(s).toFixed(2);
+      const peak = Math.max(0, s.rootPeak);
+      const next = irrationalsFor(Math.max(peak, s.rootBest)) + 1;
+      $('#root-banner-text').textContent = `この周の分数の最高 1e${Math.floor(peak)}（自己ベスト 1e${Math.floor(s.rootBest)}）`;
+      $('#root-banner-bar').style.width = `${Math.min(100, (peak / Math.max(ROOT_MIN, s.rootBest + 20)) * 100)}%`;
+      const reward = rootReward(s);
+      $('#root-banner-reward').textContent = peak < ROOT_MIN ? `分数 1e${ROOT_MIN} から無理数がもらえる` : `今終えると 無理数 +${format(reward)}`;
+      void next;
+    }
+    const p4 = activeProof4(s);
+    $('#proof4-banner').classList.toggle('hidden', !p4);
+    if (p4) {
+      $('#proof4-banner-name').textContent = p4.name;
+      $('#proof4-banner-rule').textContent = `制約：${p4.rule}`;
+      const l4 = Math.max(0, s.fractions.add(1).log10());
+      $('#proof4-banner-text').textContent = `所持している分数 ${format(s.fractions)} / 1e${p4.goal}`;
+      $('#proof4-banner-bar').style.width = `${Math.min(100, (l4 / p4.goal) * 100)}%`;
+    }
     const p3 = activeProof3(s);
     $('#proof3-banner').classList.toggle('hidden', !p3);
     if (p3) {
@@ -917,6 +1107,16 @@ export class UI {
 
   renderProofs() {
     const s = this.state;
+    if (proofs4Available(s)) {
+      this.proof4Els.forEach(({ li, status, btn, p }) => {
+        const done = proven4(s, p.id);
+        const active = inProof4(s, p.id);
+        li.classList.toggle('proven', done);
+        li.classList.toggle('active', active);
+        status.textContent = done ? '完成' : active ? '挑戦中' : '挑戦できる';
+        btn.classList.toggle('hidden', done || active || !!s.proof4 || !!s.proof3 || !!s.proof2 || !!s.proof || s.rootRun);
+      });
+    }
     const show3 = proofs3Available(s);
     if (show3) {
       this.proof3Els.forEach(({ li, status, btn, p }) => {
@@ -1270,9 +1470,85 @@ export class UI {
     ti.classList.toggle('on', s.autoIntUpgrades);
     ti.textContent = `整数の強化の自動化 ${s.autoIntUpgrades ? 'ON' : 'OFF'}`;
 
+    const ready4 = canRealExpand(s);
+    $('#layer4').classList.toggle('ready', ready4);
+    const btn4 = $('#layer4-btn');
+    btn4.disabled = !ready4;
+    btn4.textContent = s.rootRun ? '開平の周の間は拡張できない' : s.proof4 ? '実数の証明中（目標に届くと自動で完成）'
+      : ready4 ? `拡張する（小数 +${format(decimalGain(s))}）` : '拡張する';
     const goal = Big.from(LAYER4_FRACTIONS);
     $('#layer4-text').textContent = `所持している分数 ${format(s.fractions)} / ${format(goal)}　有理数の証明 ${proven3Count(s)} / ${PROOFS3.length}`;
     $('#layer4-bar').style.width = `${Math.min(100, Math.max(0, s.fractions.add(1).log10() / goal.log10()) * 100)}%`;
+  }
+
+  renderDecimals() {
+    const s = this.state;
+    $('#decimals').textContent = format(s.decimals);
+    $('#decimals-sub').innerHTML = `累計 ${format(s.decimalsTotal)} 小数 → 数の生産 ×${format(s.decimalsTotal.add(1).pow(DECIMAL_COUNT_EXPONENT), 1)}<br>`
+      + `得られる小数の指数 ${decimalPower(s).toFixed(2)}・自己指数 ${decimalSelfExponent(s).toFixed(2)}<br>実数への拡張 ${s.reals} 回`;
+    // 数直線
+    const cost = lineCost(s);
+    this.lineEls.forEach(({ li, g, req, buy, cell }) => {
+      const st = segmentState(s, g);
+      li.classList.toggle('owned', st === 'owned');
+      li.classList.toggle('locked', st === 'far' || st === 'gated');
+      cell.classList.toggle('owned', st === 'owned');
+      cell.classList.toggle('open', st === 'open');
+      req.textContent = st === 'gated' ? `必要：実数の証明 ${Math.abs(g.pos) >= 4 ? 2 : 1} つ` : st === 'far' ? '手前の区間を開拓すると開ける' : '';
+      buy.classList.toggle('hidden', st === 'far' || st === 'gated');
+      buy.classList.toggle('cant', st !== 'open' || !cost || s.decimals.lt(cost));
+      buy.textContent = st === 'owned' ? '発見済み' : cost ? `${format(cost)} 小数` : '';
+    });
+    // 級数
+    const sum = seriesSum(s);
+    const lim = seriesLimit(s);
+    $('#series-sum').textContent = `合計 S = ${sum.toFixed(3)} / 上限 ${lim.toFixed(3)}　→ 得られる小数 ×${format(Big.fromLog10(sum), 2)}`;
+    $('#series-bar').style.width = `${lim > 0 ? Math.min(100, (sum / lim) * 100) : 0}%`;
+    $('#series-terms').textContent = `初項 ${seriesFirst(s)}・公比 ${seriesRatio(s).toFixed(2)}`;
+    $('#series-n').textContent = `${s.seriesTerms} 項`;
+    const nextTerm = seriesFirst(s) * seriesRatio(s) ** s.seriesTerms;
+    $('#series-next').textContent = `次の項 +${nextTerm.toFixed(4)}`;
+    const tc = seriesTermCost(s);
+    $('#series-term').classList.toggle('cant', s.decimals.lt(tc));
+    $('#series-term').textContent = `${format(tc)} 小数`;
+    $('#series-first-row').classList.toggle('hidden', !hasDec(s, 'seriesUnlock'));
+    $('#series-a').textContent = `Lv ${s.seriesFirstLv}`;
+    const fc = seriesFirstCost(s);
+    $('#series-first').classList.toggle('cant', s.decimals.lt(fc));
+    $('#series-first').textContent = `${format(fc)} 小数`;
+    // 開平と無理数
+    $('#irrationals').textContent = format(s.irrationals);
+    $('#irrationals-sub').innerHTML = `開平の周の自己ベスト：分数 1e${Math.floor(s.rootBest)}<br>伸びの制約 ^${rootPower(s).toFixed(2)}`;
+    const rs = $('#root-start');
+    rs.classList.toggle('hidden', s.rootRun);
+    rs.disabled = !!(s.proof || s.proof2 || s.proof3 || s.proof4);
+    this.irrEls.forEach(({ li, buy, u }) => {
+      const st = irrUpgradeState(s, u);
+      li.classList.toggle('owned', st === 'owned');
+      li.classList.toggle('locked', st === 'locked');
+      buy.classList.toggle('cant', st !== 'affordable');
+      buy.textContent = st === 'owned' ? '取得済み' : `${format(u.cost)} 無理数`;
+    });
+    // 小数の強化
+    this.decEls.forEach(({ li, buy, u }) => {
+      const st = decUpgradeState(s, u);
+      li.classList.toggle('owned', st === 'owned');
+      li.classList.toggle('locked', st === 'locked');
+      buy.classList.toggle('cant', st === 'expensive' || st === 'locked');
+      buy.textContent = st === 'owned' ? '取得済み' : `${format(u.cost)} 小数`;
+    });
+    const ta = $('#auto-rational-toggle');
+    ta.classList.toggle('hidden', !hasDec(s, 'autoRational'));
+    ta.classList.toggle('on', s.autoRational);
+    ta.textContent = `自動の有理数の拡張 ${s.autoRational ? 'ON' : 'OFF'}`;
+    const tf = $('#auto-frac-up-toggle');
+    tf.classList.toggle('hidden', !hasDec(s, 'autoFracUp'));
+    tf.classList.toggle('on', s.autoFracUp);
+    tf.textContent = `分数の強化の自動化 ${s.autoFracUp ? 'ON' : 'OFF'}`;
+    // 次の層へ
+    const goal = Big.from(LAYER5_DECIMALS);
+    $('#layer5-text').textContent = `所持している小数 ${format(s.decimals)} / ${format(goal)}　実数の証明 ${proven4Count(s)} / ${PROOFS4.length}`;
+    $('#layer5-bar').style.width = `${Math.min(100, Math.max(0, s.decimals.add(1).log10() / goal.log10()) * 100)}%`;
   }
 
   renderStats() {
@@ -1283,6 +1559,7 @@ export class UI {
       <dt>数の桁数</dt><dd>${countDigits(s)} 桁</dd>
       <dt>繰り上がった回数</dt><dd>${s.carries} 回</dd>
       <dt>累計の桁</dt><dd>${format(s.digitsTotal)}</dd>`
+      + (s.reals > 0 ? `<dt>実数への拡張</dt><dd>${s.reals} 回</dd><dt>累計の小数</dt><dd>${format(s.decimalsTotal)}</dd><dt>無理数</dt><dd>${format(s.irrationals)}</dd>` : '')
       + (s.rationals > 0 ? `<dt>有理数の拡張</dt><dd>${s.rationals} 回</dd><dt>累計の分数</dt><dd>${format(s.fractionsTotal)}</dd>` : '');
   }
 }

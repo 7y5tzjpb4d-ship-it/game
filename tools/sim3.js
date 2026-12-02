@@ -9,9 +9,9 @@
 // 使い方: node tools/sim3.js セーブ.json
 // 環境変数 SIM_ALLOC=1,1,1 で配分の割合（第 1 層・第 2 層・第 3 層）を変えられる
 // 環境変数 SIM3_MAX_HOURS で打ち切り時間（初期値 80）
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import {
-  deserialize, tick, buyBest, has, canCarry, carry, proofsAvailable, proven, startProof, abandonProof,
+  deserialize, serialize, tick, buyBest, has, canCarry, carry, proofsAvailable, proven, startProof, abandonProof,
   completeProof, proofGoalReached, buyIntegerUpgrade, integerUpgradeState, integerRepeatableCost, intLevel,
   buyIntegerRepeatable, buyFactoryMax, startProof2, abandonProof2, proven2, proven2Count,
   canRationalExpand, fractionGain, rationalExpand, setAlloc, denominator, fracUpgradeState, buyFracUpgrade,
@@ -154,6 +154,9 @@ function step() {
 }
 
 setupAutos();
+// 配分を指定したときは、最初の周から使う（拡張直後のセーブなら失うものはない）
+if (process.env.SIM_ALLOC && state.rationals > 0) setAlloc(state, targetAlloc());
+setupAutos();
 const startPlay = state.playTime || 0;
 console.log(`出発点：整数 ${format(state.integers)}、整数の証明 ${proven2Count(state)}（第 1・2 層のプレイ ${fmtT(startPlay)}）`);
 
@@ -254,6 +257,16 @@ for (;;) {
         runPeak = rationalRuns === 1 ? 0 : peak;
         rationalExpand(state);
         const bought = spendFractions();
+        // SIM3_DUMP_DENOM=N:ファイル名：分母が N になった最初の拡張の直後のセーブを書き出して終わる
+        if (process.env.SIM3_DUMP_DENOM) {
+          const [dn, file] = process.env.SIM3_DUMP_DENOM.split(':');
+          if (denominator(state) === Number(dn)) {
+            state.playTime = total;
+            writeFileSync(file, serialize(state));
+            console.log(`分母 ${dn} のセーブを書き出した（${fmtT(total)}、分数 ${format(state.fractions)}）`);
+            process.exit(0);
+          }
+        }
         const before = state.alloc.join(':');
         setAlloc(state, targetAlloc());
         setupAutos();
@@ -296,11 +309,22 @@ for (;;) {
     PROOFS3.forEach((p, i) => { p.goal = goals[i]; });
     process.exit(0);
   }
+  // SIM3_STOP_FRAC=1e12：分数がこの量に届いた時間を表示して終わる
+  if (process.env.SIM3_STOP_FRAC && state.fractions.gte(process.env.SIM3_STOP_FRAC)) {
+    console.log(`STOP ${(total / 3600).toFixed(2)}`);
+    process.exit(0);
+  }
   if (!reported1e500 && state.fractions.gte('1e500')) {
     reported1e500 = true;
     console.log(`  ◆分数 1e500 到達：${fmtT(total)}`);
   }
   if (canReachLayer4(state)) {
+    // SIM3_DUMP=ファイル名：第 4 層の入口のセーブを書き出す（tools/sim4.js の出発点）
+    if (process.env.SIM3_DUMP) {
+      state.playTime = startPlay + total;
+      writeFileSync(process.env.SIM3_DUMP, serialize(state));
+      console.log(`セーブを書き出した：${process.env.SIM3_DUMP}`);
+    }
     console.log(`\n★第 4 層の入口：第 3 層のプレイ ${fmtT(total)}（合計 ${fmtT(startPlay + total)}）`);
     console.log(`研究：${Object.keys(state.research.done).join('、')}`);
     break;

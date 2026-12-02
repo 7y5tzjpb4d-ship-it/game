@@ -1,5 +1,5 @@
 import { format } from './big.js';
-import { OFFLINE_CAP_SEC, PROOFS3, RESEARCH } from './data.js';
+import { OFFLINE_CAP_SEC, PROOFS3, PROOFS4, RESEARCH } from './data.js';
 import { newGame, serialize, deserialize, tick, advance } from './logic.js';
 import { UI } from './ui.js';
 
@@ -113,7 +113,23 @@ class Game {
       }
       // 自動の繰り上がり・拡張が続けて起きるときは、トーストを 20 秒に 1 回までに間引く
       const quiet = now - this.lastAutoToast < AUTO_TOAST_GAP_MS;
-      if (this.state.lastRationalGain) {
+      if (this.state.lastRealGain) {
+        const p = PROOFS4.find((x) => x.id === this.state.lastProof4);
+        this.ui.toast(`実数の証明が完成！ 定理「${p?.name ?? ''}」\n${p?.reward ?? ''}\n小数 +${format(this.state.lastRealGain)}`, 4500);
+        this.lastAutoToast = now;
+        this.state.lastRealGain = null;
+        this.state.lastProof4 = null;
+        this.state.lastExpandGain = null;
+      } else if (this.state.lastAutoRational) {
+        // 自動の有理数の拡張は、ほかの自動と同じく 20 秒に 1 回までに間引く
+        if (!quiet) {
+          this.ui.toast(`自動の有理数の拡張！ 分数 +${format(this.state.lastRationalGain)}`);
+          this.lastAutoToast = now;
+        }
+        this.state.lastAutoRational = false;
+        this.state.lastRationalGain = null;
+        this.state.lastExpandGain = null;
+      } else if (this.state.lastRationalGain) {
         // 有理数の証明の完成は間引かずに必ず知らせる
         const p = PROOFS3.find((x) => x.id === this.state.lastProof3);
         this.ui.toast(`有理数の証明が完成！ 定理「${p?.name ?? ''}」\n${p?.reward ?? ''}\n分数 +${format(this.state.lastRationalGain)}`, 4500);

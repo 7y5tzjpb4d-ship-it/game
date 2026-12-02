@@ -414,8 +414,132 @@ export const PROOFS3 = [
 export const SHORT_FACTORY_LIMIT = 2;
 export const SHORT_FACTORY_REWARD = 1.5;
 
-// 第 4 層「実数」への入口（未実装）
+// 第 4 層「実数」への入口
 export const LAYER4_FRACTIONS = '1e500';
+
+// ================= 第 4 層：実数 =================
+
+// 実数への拡張：分数 1e500 ＋ 有理数の証明 3 つで実行でき、第 1〜3 層の進行をリセットして「小数」を得る。
+// 得られる小数 = (1 + (log10(分数) − 500) / DECIMAL_GAIN_STEP)^指数 × (1 + 累計の小数)^自己指数 × 倍率
+export const REAL_LOG10 = 500;
+export const DECIMAL_GAIN_STEP = 25;
+export const DECIMAL_GAIN_POWER = 2;
+export const DECIMAL_SELF_BASE = 0.3;
+export const DECIMAL_SELF_PER_RUN = 0.08;
+// 累計の小数による常時ボーナス：数の生産 ×(1 + 累計)^DECIMAL_COUNT_EXPONENT
+export const DECIMAL_COUNT_EXPONENT = 0.02;
+
+// 数直線の開拓：0 から左右に 1 区間ずつ広げる。区間の値段は、開拓した数で決まる（どちらに広げても同じ）。
+// 遠い区間（±3、±4）は実数の証明を完成させると開拓できる
+export const LINE_SEGMENTS = [
+  { id: 'p1', pos: 1, range: '0 〜 1', name: 'ln 2', value: '0.693…', effect: '得られる小数 ×10', kind: 'decLog', amount: 1 },
+  { id: 'p2', pos: 2, range: '1 〜 2', name: '黄金比 φ', value: '1.618…', effect: '得られる分数の指数 +5', kind: 'fracPow', amount: 5 },
+  { id: 'p3', pos: 3, range: '2 〜 3', name: 'e', value: '2.718…', effect: '級数の公比 +0.05', kind: 'seriesRatio', amount: 0.05 },
+  { id: 'p4', pos: 4, range: '3 〜 4', name: '円周率 π', value: '3.141…', effect: '得られる小数の指数 +0.5', kind: 'decPow', amount: 0.5 },
+  { id: 'm1', pos: -1, range: '−1 〜 0', name: '−ln 2', value: '−0.693…', effect: '負のエネルギーの効き目 ×1e10', kind: 'negLog', amount: 10 },
+  { id: 'm2', pos: -2, range: '−2 〜 −1', name: '−φ', value: '−1.618…', effect: '拡張で得られる整数 ×1e50', kind: 'intLog', amount: 50 },
+  { id: 'm3', pos: -3, range: '−3 〜 −2', name: '−e', value: '−2.718…', effect: '分数の自己指数 +0.1', kind: 'fracSelf', amount: 0.1 },
+  { id: 'm4', pos: -4, range: '−4 〜 −3', name: '−π', value: '−3.141…', effect: '開平の周の制約が緩む（^+0.05）', kind: 'rootPow', amount: 0.05 },
+];
+// n 区間目（0 から数えて）の値段
+export const LINE_COSTS = [3, 1e5, 1e20, 1e50, 1e100, 1e180, 1e280, 1e400];
+// |pos| がこの値以上の区間に必要な実数の証明の数
+export const LINE_PROOF_GATES = { 3: 1, 4: 2 };
+
+// 級数：項を買うたびに、初項 × 公比^k が合計に足される。合計 S は 初項 / (1 − 公比) に近づく。
+// 効果：得られる小数 ×10^S
+export const SERIES_FIRST = 1;
+export const SERIES_RATIO = 0.5;
+export const SERIES_TERM_BASE = 10;
+export const SERIES_TERM_GROWTH = 100;
+// 初項を上げる（繰り返し）：1 レベルごとに初項 +1。値段の桁数はレベルの 2 乗で増える
+// 値段 = 10^(SERIES_FIRST_COST_LOG + SERIES_FIRST_COST_LIN × Lv + SERIES_FIRST_COST_QUAD × Lv²)
+export const SERIES_FIRST_COST_LOG = 2;
+export const SERIES_FIRST_COST_LIN = 5;
+export const SERIES_FIRST_COST_QUAD = 3;
+export const SERIES_RATIO_MAX = 0.9;
+
+// 開平の周：有理数の拡張で得られる分数（10 の指数）が ROOT_POWER 倍（はじめは平方根）になる周。
+// 分数が 1e(ROOT_MIN) を超えると、終えたときに「無理数」がもらえる。
+// もらえる無理数の累計 = 2^((届いた分数の桁数 − ROOT_MIN) / ROOT_STEP)（切り捨て）。自己ベストを超えた分だけ増える
+export const ROOT_POWER = 0.5;
+export const ROOT_MIN = 20;
+export const ROOT_STEP = 8;
+
+// 無理数で買う強化
+export const IRRATIONAL_UPGRADES = [
+  { id: 'rootEase1', name: '浅い根', cost: 1, desc: '開平の周の制約が緩む（^0.5 → ^0.55）', rootPow: 0.05 },
+  { id: 'irrDec', name: '無理数の小数', cost: 2, desc: '得られる小数 ×1000' },
+  { id: 'irrSeries', name: '無理数の公比', cost: 4, desc: '級数の公比 +0.05' },
+  { id: 'irrLine', name: '数直線の近道', cost: 6, desc: '数直線の開拓の値段 ÷1e10' },
+  { id: 'rootEase2', name: '開いた根', cost: 10, desc: '開平の周の制約が緩む（+0.05）', rootPow: 0.05 },
+  { id: 'irrFracPow', name: '無理な指数', cost: 20, desc: '得られる分数の指数 +5' },
+  { id: 'irrFirst', name: '無理数の初項', cost: 40, desc: '級数の初項 ×2' },
+  { id: 'rootEase3', name: '根の解放', cost: 80, proofs4: 1, desc: '開平の周の制約が緩む（+0.1）', rootPow: 0.1 },
+  { id: 'irrDecPow', name: '超越の指数', cost: 200, desc: '得られる小数の指数 +0.5' },
+  { id: 'irrSelf', name: '無理数の循環', cost: 500, proofs4: 2, desc: '小数の自己指数 +0.1' },
+];
+export const IRR_DEC_LOG = 3;
+export const IRR_LINE_LOG = 10;
+export const IRR_FRAC_POW = 5;
+export const IRR_DEC_POW = 0.5;
+export const IRR_SELF = 0.1;
+
+// 小数で買う強化（3 系統）
+export const DECIMAL_UPGRADES = [
+  // 便利機能
+  { id: 'keepFracAuto', branch: 'auto', name: '分数の便利機能の継承', cost: 1, requires: [], desc: '実数への拡張後も、分数の強化の「便利機能」を持って始まる' },
+  { id: 'keepResearch', branch: 'auto', name: '研究の継承', cost: 1, requires: ['keepFracAuto'], desc: '実数への拡張後も、完成した研究が残る' },
+  { id: 'keepProofs3', branch: 'auto', name: '有理数の定理の継承', cost: 2, requires: ['keepResearch'], desc: '実数への拡張後も、有理数の証明の完成状態が残る' },
+  { id: 'autoRational', branch: 'auto', name: '自動の有理数の拡張', cost: 10, requires: ['keepProofs3'], desc: '有理数の拡張を自動で行う（拡張できるようになってから、そこまでの時間の半分たったら）（ON/OFF 可）' },
+  { id: 'autoFracUp', branch: 'auto', name: '分数の強化の自動化', cost: 30, requires: ['autoRational'], desc: '分数の強化と研究を、自動で安い順に買う（ON/OFF 可）' },
+  { id: 'keepFracTree', branch: 'auto', name: '分数の強化の継承', cost: 1e6, requires: ['autoFracUp'], desc: '実数への拡張後も、分数の強化をすべて持って始まる' },
+  // 第 3 層
+  { id: 'decFracPow', branch: 'layer3', name: '小数の分数', cost: 5, requires: [], desc: '得られる分数の指数 +10' },
+  { id: 'startFractions', branch: 'layer3', name: '分数の蓄え', cost: 1e3, requires: ['decFracPow'], desc: '実数への拡張後、分数 1e50 を持って始まる' },
+  { id: 'decFracSelf', branch: 'layer3', name: '分数の自己増殖', cost: 1e12, requires: ['startFractions'], desc: '分数の自己指数 +0.2' },
+  // 第 4 層
+  { id: 'decGain1', branch: 'layer4', name: '小数の倍化', cost: 20, requires: [], desc: '得られる小数 ×100' },
+  { id: 'seriesUnlock', branch: 'layer4', name: '級数の発見', cost: 50, requires: ['decGain1'], desc: '級数の初項を上げられるようになる' },
+  { id: 'decPow1', branch: 'layer4', name: '小数の累乗', cost: 1e30, requires: ['seriesUnlock'], desc: '得られる小数の指数 +0.5' },
+];
+export const DECIMAL_BRANCHES = [
+  { id: 'auto', name: '便利機能' },
+  { id: 'layer3', name: '第 3 層' },
+  { id: 'layer4', name: '第 4 層' },
+];
+export const KEEP_FRAC_AUTO_UPGRADES = ['keepAuto', 'keepTheorems', 'startIntegers', 'autoFactory', 'autoIntUpgrades', 'keepProofs2'];
+export const DEC_FRAC_POW = 10;
+export const START_FRACTIONS = 1e50;
+export const DEC_FRAC_SELF = 0.2;
+export const DEC_GAIN1_LOG = 2;
+export const DEC_POW1 = 0.5;
+
+// 実数の証明：第 4 層の今の周をやり直し、制約付きで第 1〜3 層を遊び直す。
+// 所持している分数が 10^goal に届くと完成する
+export const PROOFS4 = [
+  {
+    id: 'noAlloc', name: '比のない世界', goal: 300,
+    rule: '比の配分の効果がない',
+    reward: '級数の公比 +0.05、数直線の ±3 を開拓できる',
+  },
+  {
+    id: 'noResearch', name: '研究の休み', goal: 300,
+    rule: '研究の効果がない',
+    reward: '得られる小数の指数 +0.5、数直線の ±4 を開拓できる',
+  },
+  {
+    id: 'noSelf', name: '循環しない', goal: 66,
+    rule: '分数の自己指数が 0.3 のまま',
+    reward: '得られる小数の指数 +1',
+  },
+];
+export const NO_ALLOC_SERIES = 0.05;
+export const NO_RESEARCH_DEC_POW = 0.5;
+export const NO_SELF_DEC_POW = 1;
+
+// 第 5 層への入口（未実装）
+export const LAYER5_DECIMALS = '1e1000';
 
 // オフライン進行の上限（秒）
 export const OFFLINE_CAP_SEC = 24 * 60 * 60;
